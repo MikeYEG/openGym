@@ -134,6 +134,7 @@ const TAGS = {
   pairing: { title: 'Pairing', side: 'Connect the mobile app' },
   oidc: { title: 'OIDC', side: 'Sign in with your identity provider' },
   watch: { title: 'Watch relay', side: 'Zepp OS watches' },
+  session: { title: 'Account switching', side: 'Remembered accounts (ACCOUNT_SWITCH)' },
   password: { title: 'Password', side: 'Optional name &amp; password (PASSWORD_LOGIN)' },
   passkeys: { title: 'Passkeys', side: 'More passkeys &amp; device links' },
   data: { title: 'Data', side: 'State sync' },

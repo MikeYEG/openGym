@@ -476,6 +476,36 @@ that only has a password cannot sign in.
 The mobile app keeps pairing: someone with a password signs in to the website with it and pairs
 from Settings → Account → "Pair the mobile app", as with a passkey.
 
+### Quick account switching (optional)
+
+For a household that shares one laptop or tablet: a browser can remember several profiles and
+move between them with a tap instead of a new sign-in. Off unless you ask for it:
+
+```bash
+ACCOUNT_SWITCH=on          # or `lan`: the switch itself works only from a local address
+ACCOUNT_SWITCH_DAYS=30     # how long a remembered profile stays in a browser's list unused
+```
+
+Server side only for now: the web app does not show it yet. The design, and what is still to
+come, is in [docs/dev/QUICK_SWITCH.md](dev/QUICK_SWITCH.md).
+
+- A profile is remembered on a browser only when its owner signs in there with **Remember on
+  this device**. The list lives in its own HttpOnly cookie, at most 6 profiles.
+- A profile can be **locked**: switching to it asks for its passkey. Admins, trainers and gym
+  leads are always locked, whatever was asked.
+- A session that came from a switch cannot reach the admin pages, and making an API token in it
+  asks for the password or passkey, as changing a way in already does.
+- Signing out removes the profile from that browser's list. Signing out everywhere, disabling or
+  deleting a profile removes it from every browser's list.
+- Every switch is in the audit log as `auth.switch`.
+
+With `lan`, the address is the one the sign-in throttle uses, so behind a proxy it needs
+`TRUST_PROXY=1` (the bundled compose file sets it) and a proxy that overwrites
+`X-Forwarded-For`. Without that every caller looks local or none does.
+
+**Switching it off again** makes the switch routes answer 404 and stops sign-ins from remembering
+anything. Lists already in browsers stay as unread cookies until they expire.
+
 ### Sign in with your identity provider (OIDC, optional)
 
 Already running Authentik, Authelia, Keycloak, voidAuth or Pocket ID for the rest of your

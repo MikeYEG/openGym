@@ -240,6 +240,9 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <a class="side-link" href="#watch"><b>Watch relay</b></a>
   </div>
   <div class="side-group">
+    <a class="side-link" href="#session"><b>Account switching</b></a>
+  </div>
+  <div class="side-group">
     <a class="side-link" href="#password"><b>Password</b></a>
   </div>
   <div class="side-group">
@@ -298,6 +301,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="ref-toc-group"><a class="ref-toc-a" href="#pairing">Pairing</a></div>
   <div class="ref-toc-group"><a class="ref-toc-a" href="#oidc">OIDC</a></div>
   <div class="ref-toc-group"><a class="ref-toc-a" href="#watch">Watch relay</a></div>
+  <div class="ref-toc-group"><a class="ref-toc-a" href="#session">Account switching</a></div>
   <div class="ref-toc-group"><a class="ref-toc-a" href="#password">Password</a></div>
   <div class="ref-toc-group"><a class="ref-toc-a" href="#passkeys">Passkeys</a></div>
   <div class="ref-toc-group"><a class="ref-toc-a" href="#data">Data</a></div>
@@ -328,7 +332,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <p class="api-facts">
     <span>OpenAPI 3.1.0</span>
     <span>openGym v1.4.5</span>
-    <span>177 endpoints</span>
+    <span>180 endpoints</span>
     <span>AGPL-3.0-or-later</span>
   </p>
 
@@ -360,7 +364,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
   <div class="ov">
     <h3 id="environment-dependent-behavior">Environment-dependent behavior</h3>
-<ul><li><code>INVITE_ONLY=1</code>: registration requires a valid invite code (minted by an admin).</li><li><code>ALLOW_GUEST=0</code>: hides the client-side &quot;continue without account&quot; mode; the server merely reports the flag via <code>GET /api/config</code> (guest mode never talks to this API at all).</li><li><code>ADMIN_UIDS=&lt;uid&gt;,&lt;uid&gt;</code>: user ids treated as admins (a <code>&quot;admin&quot;: true</code> flag on the user record in <code>db.json</code> works too). Admins get the <code>/api/admin/*</code> routes. One admin is the owner: the record with <code>&quot;owner&quot;: true</code>, else the first <code>ADMIN_UIDS</code> entry with a profile, else the oldest admin. Only the owner appoints and removes admins, deletes an admin, hands the role on and clears the audit log.</li><li><code>FIRST_USER_ADMIN</code> (default off; <code>1</code> turns it on): the first profile registered on an instance with no profiles gets that <code>&quot;admin&quot;: true</code> flag and is the owner. Decided at registration only, never applied to an instance that already has profiles.</li><li><code>AUDIT_LOG</code> (default on), <code>AUDIT_MAX</code> (default 5000 events), <code>AUDIT_DAYS</code> (default 90), <code>AUDIT_IP</code> (<code>off</code> | <code>net</code> | <code>full</code>, default off) shape the audit log served by <code>GET /api/admin/audit</code>.</li><li><code>PASSWORD_LOGIN=1</code>: adds the <code>password</code> routes and <code>password_login: true</code> in <code>GET /api/config</code>. Off by default.</li><li><code>OIDC_ISSUER</code> + <code>OIDC_CLIENT_ID</code> (and usually <code>OIDC_CLIENT_SECRET</code>): adds the <code>oidc</code> routes and <code>oidc</code> in <code>GET /api/config</code>. <code>OIDC_ONLY=1</code> refuses passkey and password sign-ups, and passkey and password sign-ins for everyone but admins (<code>403 oidc-only</code>).</li><li><code>DEFAULT_LANG</code> (e.g. <code>pt-BR</code>; unset by default): <code>default_lang</code> in <code>GET /api/config</code>, the language of the sign-in screen and of every profile that never picked one.</li><li><code>TRUST_PROXY=1</code>: the throttle reads the client address from proxy headers (set by the bundled <code>docker-compose.yml</code>, where only the web container can reach the API).</li><li><code>INTEGRATIONS</code> (unset by default, e.g. <code>webhook</code>): the providers of the <code>integrations</code> routes, and the <code>integrations</code> block of <code>GET /api/config</code>. <code>INTEGRATIONS_ALLOW_LAN=1</code> lets a webhook reach the home network (http too), never loopback or link-local.</li><li><code>MEDIA_UPLOADS</code> (default on; <code>0</code> removes the <code>media</code> routes and the <code>media</code> block of <code>GET /api/config</code>), <code>MEDIA_QUOTA_MB</code> (200 per profile, <code>0</code> = no cap), <code>MEDIA_IMAGE_MAX_MB</code> (2), <code>MEDIA_GIF_MAX_MB</code> (8), <code>MEDIA_VIDEO_MAX_MB</code> (100), <code>MEDIA_VIDEO_MAX_SEC</code> (60), <code>MEDIA_AUDIO_MAX_MB</code> (2), <code>MEDIA_GC_GRACE_DAYS</code> (14), <code>MEDIA_UPLOADS_PER_HOUR</code> (600 per profile), <code>MEDIA_MIN_FREE_MB</code> (512, <code>0</code> = no floor): photos and videos of custom exercises (tag <code>media</code>). Every MB here is 2^20 bytes.</li></ul>
+<ul><li><code>INVITE_ONLY=1</code>: registration requires a valid invite code (minted by an admin).</li><li><code>ALLOW_GUEST=0</code>: hides the client-side &quot;continue without account&quot; mode; the server merely reports the flag via <code>GET /api/config</code> (guest mode never talks to this API at all).</li><li><code>ADMIN_UIDS=&lt;uid&gt;,&lt;uid&gt;</code>: user ids treated as admins (a <code>&quot;admin&quot;: true</code> flag on the user record in <code>db.json</code> works too). Admins get the <code>/api/admin/*</code> routes. One admin is the owner: the record with <code>&quot;owner&quot;: true</code>, else the first <code>ADMIN_UIDS</code> entry with a profile, else the oldest admin. Only the owner appoints and removes admins, deletes an admin, hands the role on and clears the audit log.</li><li><code>FIRST_USER_ADMIN</code> (default off; <code>1</code> turns it on): the first profile registered on an instance with no profiles gets that <code>&quot;admin&quot;: true</code> flag and is the owner. Decided at registration only, never applied to an instance that already has profiles.</li><li><code>AUDIT_LOG</code> (default on), <code>AUDIT_MAX</code> (default 5000 events), <code>AUDIT_DAYS</code> (default 90), <code>AUDIT_IP</code> (<code>off</code> | <code>net</code> | <code>full</code>, default off) shape the audit log served by <code>GET /api/admin/audit</code>.</li><li><code>PASSWORD_LOGIN=1</code>: adds the <code>password</code> routes and <code>password_login: true</code> in <code>GET /api/config</code>. Off by default.</li><li><code>ACCOUNT_SWITCH=on</code> (or <code>lan</code>): adds the <code>session</code> routes (quick account switching) and <code>account_switch</code> in <code>GET /api/config</code>. <code>ACCOUNT_SWITCH_DAYS</code> (default 30) is how long a remembered account stays in a browser's list unused. Off by default.</li><li><code>OIDC_ISSUER</code> + <code>OIDC_CLIENT_ID</code> (and usually <code>OIDC_CLIENT_SECRET</code>): adds the <code>oidc</code> routes and <code>oidc</code> in <code>GET /api/config</code>. <code>OIDC_ONLY=1</code> refuses passkey and password sign-ups, and passkey and password sign-ins for everyone but admins (<code>403 oidc-only</code>).</li><li><code>DEFAULT_LANG</code> (e.g. <code>pt-BR</code>; unset by default): <code>default_lang</code> in <code>GET /api/config</code>, the language of the sign-in screen and of every profile that never picked one.</li><li><code>TRUST_PROXY=1</code>: the throttle reads the client address from proxy headers (set by the bundled <code>docker-compose.yml</code>, where only the web container can reach the API).</li><li><code>INTEGRATIONS</code> (unset by default, e.g. <code>webhook</code>): the providers of the <code>integrations</code> routes, and the <code>integrations</code> block of <code>GET /api/config</code>. <code>INTEGRATIONS_ALLOW_LAN=1</code> lets a webhook reach the home network (http too), never loopback or link-local.</li><li><code>MEDIA_UPLOADS</code> (default on; <code>0</code> removes the <code>media</code> routes and the <code>media</code> block of <code>GET /api/config</code>), <code>MEDIA_QUOTA_MB</code> (200 per profile, <code>0</code> = no cap), <code>MEDIA_IMAGE_MAX_MB</code> (2), <code>MEDIA_GIF_MAX_MB</code> (8), <code>MEDIA_VIDEO_MAX_MB</code> (100), <code>MEDIA_VIDEO_MAX_SEC</code> (60), <code>MEDIA_AUDIO_MAX_MB</code> (2), <code>MEDIA_GC_GRACE_DAYS</code> (14), <code>MEDIA_UPLOADS_PER_HOUR</code> (600 per profile), <code>MEDIA_MIN_FREE_MB</code> (512, <code>0</code> = no floor): photos and videos of custom exercises (tag <code>media</code>). Every MB here is 2^20 bytes.</li></ul>
   </div>
   <div class="ov">
     <h3 id="conventions">Conventions</h3>
@@ -426,7 +430,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <div class="ptab">
   <div class="prow rrow">
     <span class="r-code s2">200</span>
-    <span class="p-desc">Instance flags, plus the Coach block for a signed-in caller.<span class="r-sig">{ invite_only: boolean, allow_guest: boolean, signed_in: boolean, coach: object | null, password_login: always true, oidc: object, default_lang: string, media: <a href="#schema-MediaConfig">MediaConfig</a>, integrations: object }</span></span>
+    <span class="p-desc">Instance flags, plus the Coach block for a signed-in caller.<span class="r-sig">{ invite_only: boolean, allow_guest: boolean, signed_in: boolean, coach: object | null, password_login: always true, account_switch: &quot;on&quot; | &quot;lan&quot;, oidc: object, default_lang: string, media: <a href="#schema-MediaConfig">MediaConfig</a>, integrations: object }</span></span>
   </div>
     </div>
   </div>
@@ -565,10 +569,16 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="ep-sum">Start passkey login (WebAuthn ceremony, step 1)</span>
   </summary>
   <div class="ep-body">
-<p>Returns <code>PublicKeyCredentialRequestOptions</code> (<code>generateAuthenticationOptions</code> with an empty <code>allowCredentials</code>; discoverable credentials / resident keys are required at registration, so the browser offers the user their passkeys itself) plus a one-shot challenge id <code>cid</code>. Takes no request body.</p>
+<p>Returns <code>PublicKeyCredentialRequestOptions</code> (<code>generateAuthenticationOptions</code> with an empty <code>allowCredentials</code>; discoverable credentials / resident keys are required at registration, so the browser offers the user their passkeys itself) plus a one-shot challenge id <code>cid</code>. Takes no request body, except with <code>ACCOUNT_SWITCH</code> on: <code>account</code> names one account this browser remembers (a locked one, see the <code>session</code> routes). Its passkeys are then listed in <code>allowCredentials</code>, and the challenge signs in only that account (<code>400 other-account</code> otherwise). For an account not in this browser's list the options are the usual open ones, so no other account's passkeys are ever listed.</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Public: no authentication required.</span></p>
 
-
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span> <span class="p-hint">(optional)</span></p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">account</span>
+    <span class="p-type">string</span>
+    <span class="p-desc">With ACCOUNT_SWITCH on, the id of a remembered account.</span>
+  </div>
+</div>
     <p class="ep-h">Responses</p>
     <div class="ptab">
   <div class="prow rrow">
@@ -601,6 +611,16 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-type"><a href="#schema-WebAuthnAuthenticationCredential">WebAuthnAuthenticationCredential</a></span>
     <span class="p-desc"></span>
   </div>
+  <div class="prow">
+    <span class="p-name">remember</span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">With ACCOUNT_SWITCH on, add the account to this browser's remembered list (the <code>session</code> routes).</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">locked</span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">With <code>remember</code>, switching back asks for a sign-in. Admins, trainers and gym leads are always locked.</span>
+  </div>
 </div>
     <p class="ep-h">Responses</p>
     <div class="ptab">
@@ -610,7 +630,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
   <div class="prow rrow">
     <span class="r-code s4">400</span>
-    <span class="p-desc">Challenge expired/replayed, or the assertion did not verify.<span class="r-sig"><code>{&quot;error&quot;:&quot;not verified&quot;}</code></span></span>
+    <span class="p-desc">Challenge expired/replayed, the assertion did not verify, or a challenge made for one remembered account was answered by another account's passkey (<code>other-account</code>).<span class="r-sig"><code>{&quot;error&quot;:&quot;not verified&quot;}</code></span></span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">403</span>
@@ -636,10 +656,16 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="ep-sum">Sign out (this device)</span>
   </summary>
   <div class="ep-body">
-<p>Clears the session cookie. Always succeeds: an invalid or missing session is a no-op. The token itself stays cryptographically valid until it expires; use /api/logout/all to revoke tokens.</p>
+<p>Clears the session cookie. Always succeeds: an invalid or missing session is a no-op. The token itself stays cryptographically valid until it expires; use /api/logout/all to revoke tokens. With <code>ACCOUNT_SWITCH</code> on, the account also leaves this browser's remembered list, unless <code>keep: true</code> (the app's &quot;Switch account&quot;).</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Public: no authentication required.</span></p>
 
-
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span> <span class="p-hint">(optional)</span></p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">keep</span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">With ACCOUNT_SWITCH on, keep the account in this browser's list.</span>
+  </div>
+</div>
     <p class="ep-h">Responses</p>
     <div class="ptab">
   <div class="prow rrow">
@@ -1304,6 +1330,107 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
 </section>
 
+<section class="api-sec" id="session">
+  <h2>Account switching</h2>
+  <p class="sub">Quick account switching (<code>ACCOUNT_SWITCH=on</code> or <code>lan</code>, docs/dev/QUICK_SWITCH.md): the accounts one browser remembers, in an HttpOnly <code>gymkeys</code> cookie (<code>__Host-gymkeys</code> over https), and the switch between them. Every route here is a 404 while the flag is off.</p>
+  <div class="eps">
+
+<details class="ep" id="op-sessionAccounts">
+  <summary>
+    <span class="m get">GET</span>
+    <span class="ep-path"><code>/api/session/accounts</code><span class="ep-chip public">public</span></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">The accounts this browser remembers</span>
+  </summary>
+  <div class="ep-body">
+<p>Newest first, at most <code>max</code>. Names only, no training data, and it works signed out so the sign-in screen can show the tiles. An entry stops counting once its account is deleted or disabled, signs out everywhere, or goes unused for ACCOUNT_SWITCH_DAYS; the answer then writes the cookie back without it. Admins, trainers and gym leads are always <code>locked</code>.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Public: no authentication required.</span></p>
+
+
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">The list.<span class="r-sig">{ accounts: object[], mode: &quot;on&quot; | &quot;lan&quot;, max: integer }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">404</span>
+    <span class="p-desc">ACCOUNT_SWITCH is off.</span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-sessionSwitch">
+  <summary>
+    <span class="m post">POST</span>
+    <span class="ep-path"><code>/api/session/switch</code><span class="ep-chip public">public</span></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Switch to a remembered account</span>
+  </summary>
+  <div class="ep-body">
+<p>Sets a new session cookie for an open account in this browser's list, without a credential, and moves it to the front of the list. Signed in or not. The session is marked as a switch: it is never renewed as a phone token, the admin routes answer <code>403 reauth-required</code> in it, and making an API token asks the same proof as a change to a way in. Audited as <code>auth.switch</code>. <b>Not</b> CSRF-exempt.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Public: no authentication required.</span></p>
+
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">uid<em class="p-req" title="required">required</em></span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Switched. The session cookie is set.<span class="r-sig">{ user: <a href="#schema-SessionUser">SessionUser</a> } &middot; sets <code>Set-Cookie</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">403</span>
+    <span class="p-desc"><code>locked</code>: the account asks for a sign-in. <code>not-local</code>: ACCOUNT_SWITCH=lan and the request did not come from a local address. <code>oidc-only</code>: OIDC_ONLY is set.<span class="r-sig"><code>{&quot;error&quot;:&quot;sign in to switch to this account&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">404</span>
+    <span class="p-desc">The account is not in this browser's list, or its entry no longer stands (<code>not-remembered</code>), or ACCOUNT_SWITCH is off.<span class="r-sig"><code>{&quot;error&quot;:&quot;this account is not remembered on this device&quot;}</code></span></span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-sessionForget">
+  <summary>
+    <span class="m post">POST</span>
+    <span class="ep-path"><code>/api/session/forget</code><span class="ep-chip public">public</span></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Remove an account from this browser's list</span>
+  </summary>
+  <div class="ep-body">
+<p>Works signed out too. Removing an account that is not in the list is a no-op.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Public: no authentication required.</span></p>
+
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">uid<em class="p-req" title="required">required</em></span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Removed.<span class="r-sig">{ ok: boolean }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">404</span>
+    <span class="p-desc">ACCOUNT_SWITCH is off.</span>
+  </div>
+    </div>
+  </div>
+</details>
+  </div>
+</section>
+
 <section class="api-sec" id="password">
   <h2>Password</h2>
   <p class="sub">Optional name-and-password sign-in (<code>PASSWORD_LOGIN=1</code>). Every route here is a 404 while the flag is off.</p>
@@ -1340,6 +1467,16 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-name">password<em class="p-req" title="required">required</em></span>
     <span class="p-type">string <span class="p-hint">(&le; 256 chars)</span></span>
     <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">remember</span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">With ACCOUNT_SWITCH on, add the account to this browser's remembered list (the <code>session</code> routes).</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">locked</span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">With <code>remember</code>, switching back asks for a sign-in. Admins, trainers and gym leads are always locked.</span>
   </div>
 </div>
     <p class="ep-h">Responses</p>
@@ -3721,7 +3858,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="ep-sum">Make a scoped token</span>
   </summary>
   <div class="ep-body">
-<p>The answer is the only time the token is shown. At most 10 per profile; a token that may see nothing is refused. <code>days</code> is one of 7, 30, 90, 365 or 0 (until revoked).</p>
+<p>The answer is the only time the token is shown. At most 10 per profile; a token that may see nothing is refused. <code>days</code> is one of 7, 30, 90, 365 or 0 (until revoked). In a session made by a quick switch (<code>POST /api/session/switch</code>) it also asks the proof a change to a way in asks (<code>current</code>, <code>credential</code> or <code>provider</code>, as <code>POST /api/account/password</code>).</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
 
 <p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">

@@ -94,6 +94,9 @@ info:
       log served by `GET /api/admin/audit`.
     - `PASSWORD_LOGIN=1`: adds the `password` routes and `password_login: true` in
       `GET /api/config`. Off by default.
+    - `ACCOUNT_SWITCH=on` (or `lan`): adds the `session` routes (quick account switching)
+      and `account_switch` in `GET /api/config`. `ACCOUNT_SWITCH_DAYS` (default 30) is how
+      long a remembered account stays in a browser's list unused. Off by default.
     - `OIDC_ISSUER` + `OIDC_CLIENT_ID` (and usually `OIDC_CLIENT_SECRET`): adds the `oidc`
       routes and `oidc` in `GET /api/config`. `OIDC_ONLY=1` refuses passkey and password
       sign-ups, and passkey and password sign-ins for everyone but admins (`403 oidc-only`).
@@ -158,6 +161,11 @@ tags:
       (docs/SELF_HOSTING.md, "Sign in with your identity provider").
   - name: watch
     description: The watch relay for Zepp OS watches (docs/ZEPP_OS.md)
+  - name: session
+    description: >-
+      Quick account switching (`ACCOUNT_SWITCH=on` or `lan`, docs/dev/QUICK_SWITCH.md): the
+      accounts one browser remembers, in an HttpOnly `gymkeys` cookie (`__Host-gymkeys` over
+      https), and the switch between them. Every route here is a 404 while the flag is off.
   - name: password
     description: >-
       Optional name-and-password sign-in (`PASSWORD_LOGIN=1`). Every route here is a 404
@@ -340,6 +348,13 @@ paths:
                       Present (and true) only when the instance runs with
                       PASSWORD_LOGIN=1; the client then offers name-and-password
                       sign-in next to passkeys.
+                  account_switch:
+                    type: string
+                    enum: ['on', lan]
+                    description: >-
+                      Present only with ACCOUNT_SWITCH on: `on`, or `lan` when the switch itself
+                      is allowed only from a local address. The sign-in screen then shows the
+                      accounts this browser remembers (GET /api/session/accounts).
                   oidc:
                     type: object
                     description: >-
@@ -533,8 +548,22 @@ paths:
         (`generateAuthenticationOptions` with an empty `allowCredentials`; discoverable
         credentials / resident keys are required at registration, so the browser offers
         the user their passkeys itself) plus a one-shot challenge id `cid`.
-        Takes no request body.
+        Takes no request body, except with `ACCOUNT_SWITCH` on: `account` names one account
+        this browser remembers (a locked one, see the `session` routes). Its passkeys are then
+        listed in `allowCredentials`, and the challenge signs in only that account
+        (`400 other-account` otherwise). For an account not in this browser's list the
+        options are the usual open ones, so no other account's passkeys are ever listed.
       security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                account:
+                  type: string
+                  description: With ACCOUNT_SWITCH on, the id of a remembered account.
       responses:
         '200':
           description: Ceremony options.
@@ -569,6 +598,16 @@ paths:
                   description: The challenge id from /api/login/options.
                 credential:
                   $ref: '#/components/schemas/WebAuthnAuthenticationCredential'
+                remember:
+                  type: boolean
+                  description: >-
+                    With ACCOUNT_SWITCH on, add the account to this browser's remembered list
+                    (the `session` routes).
+                locked:
+                  type: boolean
+                  description: >-
+                    With `remember`, switching back asks for a sign-in. Admins, trainers and gym
+                    leads are always locked.
       responses:
         '200':
           description: Signed in. The session cookie is set.
@@ -583,7 +622,10 @@ paths:
                 properties:
                   user: { $ref: '#/components/schemas/SessionUser' }
         '400':
-          description: Challenge expired/replayed, or the assertion did not verify.
+          description: >-
+            Challenge expired/replayed, the assertion did not verify, or a challenge made for
+            one remembered account was answered by another account's passkey
+            (`other-account`).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -615,8 +657,19 @@ paths:
       description: >-
         Clears the session cookie. Always succeeds: an invalid or missing session is
         a no-op. The token itself stays cryptographically valid until it expires; use
-        /api/logout/all to revoke tokens.
+        /api/logout/all to revoke tokens. With `ACCOUNT_SWITCH` on, the account also leaves
+        this browser's remembered list, unless `keep: true` (the app's "Switch account").
       security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                keep:
+                  type: boolean
+                  description: With ACCOUNT_SWITCH on, keep the account in this browser's list.
       responses:
         '200':
           description: Cookie cleared.
@@ -637,6 +690,129 @@ paths:
                       With OIDC_LOGOUT=1, for a profile linked to the identity provider whose
                       discovery document has an end_session_endpoint: where the browser goes
                       next to end the provider's session too (RP-initiated logout).
+
+  /api/session/accounts:
+    get:
+      tags: [session]
+      operationId: sessionAccounts
+      summary: The accounts this browser remembers
+      description: >-
+        Newest first, at most `max`. Names only, no training data, and it works signed out so
+        the sign-in screen can show the tiles. An entry stops counting once its account is
+        deleted or disabled, signs out everywhere, or goes unused for ACCOUNT_SWITCH_DAYS; the
+        answer then writes the cookie back without it. Admins, trainers and gym leads are
+        always `locked`.
+      security: []
+      responses:
+        '200':
+          description: The list.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accounts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        uid: { type: string }
+                        name: { type: string }
+                        locked:
+                          type: boolean
+                          description: Switching asks for a sign-in (login/options with `account`).
+                        current:
+                          type: boolean
+                          description: The account this request's session belongs to.
+                  mode: { type: string, enum: ['on', lan] }
+                  max: { type: integer }
+              example:
+                accounts:
+                  - { uid: "k3J9mQ2x", name: "Ana", locked: false, current: true }
+                  - { uid: "Zq0wP7aL", name: "Ben", locked: true, current: false }
+                mode: "on"
+                max: 6
+        '404':
+          description: ACCOUNT_SWITCH is off.
+
+  /api/session/switch:
+    post:
+      tags: [session]
+      operationId: sessionSwitch
+      summary: Switch to a remembered account
+      description: >-
+        Sets a new session cookie for an open account in this browser's list, without a
+        credential, and moves it to the front of the list. Signed in or not. The session is
+        marked as a switch: it is never renewed as a phone token, the admin routes answer
+        `403 reauth-required` in it, and making an API token asks the same proof as a change
+        to a way in. Audited as `auth.switch`. **Not** CSRF-exempt.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uid]
+              properties:
+                uid: { type: string }
+      responses:
+        '200':
+          description: Switched. The session cookie is set.
+          headers:
+            Set-Cookie:
+              description: The session cookie and the updated remembered list.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/SessionUser' }
+        '403':
+          description: >-
+            `locked`: the account asks for a sign-in. `not-local`: ACCOUNT_SWITCH=lan and the
+            request did not come from a local address. `oidc-only`: OIDC_ONLY is set.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: "sign in to switch to this account", code: "locked" }
+        '404':
+          description: >-
+            The account is not in this browser's list, or its entry no longer stands
+            (`not-remembered`), or ACCOUNT_SWITCH is off.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: "this account is not remembered on this device", code: "not-remembered" }
+
+  /api/session/forget:
+    post:
+      tags: [session]
+      operationId: sessionForget
+      summary: Remove an account from this browser's list
+      description: Works signed out too. Removing an account that is not in the list is a no-op.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uid]
+              properties:
+                uid: { type: string }
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+        '404':
+          description: ACCOUNT_SWITCH is off.
 
   /api/oidc/start:
     get:
@@ -1043,6 +1219,9 @@ paths:
       description: >-
         The answer is the only time the token is shown. At most 10 per profile; a token that
         may see nothing is refused. `days` is one of 7, 30, 90, 365 or 0 (until revoked).
+        In a session made by a quick switch (`POST /api/session/switch`) it also asks the
+        proof a change to a way in asks (`current`, `credential` or `provider`, as
+        `POST /api/account/password`).
       requestBody:
         required: true
         content:
@@ -1445,6 +1624,16 @@ paths:
                 name: { type: string, description: 'The original field: a profile name, or an e-mail address.' }
                 email: { type: string, description: An e-mail address only. }
                 password: { type: string, maxLength: 256 }
+                remember:
+                  type: boolean
+                  description: >-
+                    With ACCOUNT_SWITCH on, add the account to this browser's remembered list
+                    (the `session` routes).
+                locked:
+                  type: boolean
+                  description: >-
+                    With `remember`, switching back asks for a sign-in. Admins, trainers and gym
+                    leads are always locked.
             examples:
               byName: { value: { identifier: "Ada", password: "correct horse battery staple" } }
               byEmail: { value: { identifier: "ada@example.com", password: "correct horse battery staple" } }

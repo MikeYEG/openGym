@@ -1,7 +1,33 @@
 # Quick account switching (web)
 
-Status: design proposal, nothing built. Scope: the web app only; the phone apps and their paired
-bearer token are unchanged.
+Status: server side built (`api/account-switch.js`, the `/api/session/*` routes in
+`api/server.js`, tests in `api/test/account-switch.test.js` and
+`api/test/server-account-switch.test.js`). The web app's side is not built yet. Scope: the web
+app only; the phone apps and their paired bearer token are unchanged.
+
+## What the server build settled
+
+- `ACCOUNT_SWITCH` is **off by default** (`on` or `lan` to turn it on), like `PASSWORD_LOGIN`:
+  it adds a way into every account that opts in. `ACCOUNT_SWITCH_DAYS` (default 30) is the idle
+  expiry.
+- An entry is signed with a key derived from the instance secret for this purpose only, so an
+  entry never verifies as a session and a session never verifies as an entry. An entry carries
+  the uid, the session version, when it was last used and the lock, not a session token. A
+  switch mints a new session (kind `s`).
+- Sign-in remembers with `remember: true` (and `locked: true`) on `POST /api/login/password` and
+  `POST /api/login/verify`. Not yet on OIDC sign-in, sign-up, or device-link sign-in.
+- A locked entry signs in through `POST /api/login/options` with `account: <uid>`: only that
+  account's passkeys are offered, and the challenge only signs that account in. The route lists
+  passkeys only for an account already in the caller's own list.
+- A switched-in session: never renewed or trusted as a phone token, `403 reauth-required` on
+  every admin route, and `POST /api/tokens` asks `proveOwner`. Changes to a way in, pairing and
+  the account delete already asked it. Integrations and the Coach credential are not gated yet.
+- The audit event is `auth.switch` (beside `auth.login.ok`), with the account switched from.
+- `GET /api/session/accounts` returns names, not avatars: avatars live in the synced profile, not
+  in `db.json`. The app can show them from its own copy.
+- The push subscription is left to the app, which already unsubscribes before a sign-out; a
+  switch must do the same before `POST /api/session/switch`.
+- OIDC_ONLY refuses a switch for non-admins, as it refuses their passkey and password sign-ins.
 
 One browser remembers several accounts on the same server, and moving between them is one tap,
 without signing in again. Meant for a family or household that shares a laptop or tablet. It is
@@ -29,26 +55,27 @@ So a switch is "sign out, but stay remembered" followed by "sign in without a cr
 ### The remembered accounts cookie
 
 A second cookie, `__Host-gymkeys` (`gymkeys` over plain http), HttpOnly, with the same `Secure` and
-`SameSite` settings as the session cookie. It holds a list of up to 6 session tokens in today's
-format, one per account.
+`SameSite` settings as the session cookie. It holds up to 6 signed entries, one per account:
+`<uid>.<sv>.<used>.<lock>.<mac>` (see `api/account-switch.js`). An entry is not a session token;
+a switch mints a new session from it.
 
-- Each token is verified exactly like the session cookie on every use, so signing out everywhere,
+- Each entry is checked against the account on every use: the account must exist, not be
+  disabled, and still have the session version the entry carries. So signing out everywhere,
   disabling an account or deleting it also takes it out of every browser's list. No new
   revocation logic.
-- Page JavaScript never sees a token.
+- Page JavaScript never sees an entry.
 - Duplicate uids, tampered or expired entries and anything past the cap are dropped when the
   cookie is read, and the server writes back the cleaned list.
-- 6 tokens stay well under the 4 KB cookie limit.
+- 6 entries stay well under the 4 KB cookie limit.
 
-An entry can also be **locked**: the list keeps only the uid (signed, so it cannot be forged into
-another account's tile) and no session token. See "Locked accounts" below.
+An entry can also be **locked**: switching to it asks for a sign-in. See "Locked accounts" below.
 
 ### Routes
 
 | Route | Does |
 |---|---|
 | `GET /api/session/accounts` | The valid entries as `{ uid, name, avatar, locked, current }`. No training data. Works signed out, so the sign-in screen can show the tiles. |
-| `POST /api/session/switch {uid}` | When `uid` has a valid unlocked entry, sets a fresh session cookie for it. Audited as `session.switch`. Same CSRF and origin checks as every other POST. |
+| `POST /api/session/switch {uid}` | When `uid` has a valid unlocked entry, sets a fresh session cookie for it. Audited as `auth.switch`. Same CSRF and origin checks as every other POST. |
 | `POST /api/session/forget {uid}` | Removes one entry. |
 
 Each goes into `api/openapi.yaml` (`openapi-routes.test.js`) and `website/api.html`
@@ -100,7 +127,7 @@ what a switched-in session can do, and how long an entry lasts.
 1. **Opt in.** An account is remembered only when its owner ticks "Remember on this device" while
    signing in there. Nobody is put in the list by someone else.
 2. **Locked accounts.** An account can choose "Ask for my passkey when switching to me". Its entry
-   keeps no token, and tapping it starts a passkey sign-in limited to that account
+   is marked locked, and tapping it starts a passkey sign-in limited to that account
    (`allowCredentials`). Trainer, gym lead and admin accounts are always locked, enforced by the
    server from the role.
 3. **Switched-in sessions are limited.** `proveOwner` already guards changes to a way in. A
@@ -111,7 +138,7 @@ what a switched-in session can do, and how long an entry lasts.
    `SESSION_DAYS`.
 5. **Idle return** (per device, off by default): after a set time without use, the browser goes
    back to the account picker. Meant for a family tablet.
-6. **Visible trail.** Each switch is audited (`session.switch`) and shown under Account → Devices
+6. **Visible trail.** Each switch is audited (`auth.switch`) and shown under Account → Devices
    as "Switched in from this browser", so misuse can be spotted.
 
 ### Network restriction (optional)
@@ -150,7 +177,7 @@ the shared-device one, and lose sync, backups and the phone apps. Not worth it.
 
 ## Open questions
 
-1. `ACCOUNT_SWITCH` on by default, or off until an operator turns it on?
+1. `ACCOUNT_SWITCH` default: settled, off (see above).
 2. Locked accounts: passkey only, or also a short PIN per profile? A PIN is easier for children
    but is a new credential to store hashed and rate-limit.
 3. A running workout: refuse the switch (v1 as written) or stash it and resume it later?

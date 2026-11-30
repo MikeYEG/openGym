@@ -64,6 +64,7 @@ import { currentConsent } from './consent.js';
 import { oidcConfig } from './oidc/config.js';
 import { createProvider } from './oidc/provider.js';
 import { oidcRoutes } from './oidc/routes.js';
+import { createKeyring, isLocalAddress } from './account-switch.js';
 
 const PORT = +(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || '/data';
@@ -137,6 +138,18 @@ const TRUST_PROXY = /^(1|true|yes|on)$/i.test(process.env.TRUST_PROXY || '');
 // internet don't want the same number. Only affects cookies minted from now on — the expiry is
 // baked into each cookie when it's issued, so lowering this never cuts an existing session short.
 const SESSION_DAYS = Math.max(1, +(process.env.SESSION_DAYS || 90) || 90);
+// Quick account switching (docs/dev/QUICK_SWITCH.md): a browser remembers the accounts that ticked
+// "Remember on this device" and moves between them without a new sign-in. `on`, or `lan` to allow
+// the switch itself only from a local address (as limitAddress() sees it). Off by default, like
+// PASSWORD_LOGIN: it adds a way into every account that opts in, so an instance has to ask for it.
+// While it is off the /api/session/* routes answer 404 and a sign-in remembers nothing.
+const ACCOUNT_SWITCH = (() => {
+  const v = String(process.env.ACCOUNT_SWITCH || '').trim().toLowerCase();
+  if (/^(1|true|yes|on)$/.test(v)) return 'on';
+  return v === 'lan' ? 'lan' : '';
+})();
+// How long a remembered account stays in a browser's list without being used.
+const ACCOUNT_SWITCH_DAYS = Math.max(1, +(process.env.ACCOUNT_SWITCH_DAYS || 30) || 30);
 const MAX_BODY = 5 * 1024 * 1024;
 // Secure cookies require HTTPS; over plain http://localhost the flag would drop the cookie
 const SECURE = /^https:/i.test(ORIGIN) ? ' Secure;' : '';
@@ -799,6 +812,9 @@ function requireAdmin(req, res) {
   // Only the 403 is recorded: a 401 is any unauthenticated bot poking /api/admin/*, and
   // logging those would bury the events an operator actually wants to see.
   if (!isAdmin(user)) { audit(req, 'admin.denied', { ok: false, user }); json(res, 403, { error: 'forbidden' }); return null; }
+  // A quick switch never reaches an admin route (admins are always locked, see mustLock); this is
+  // for an account made admin while a switched-in session of it was open.
+  if (switchedIn(req)) { audit(req, 'admin.denied', { ok: false, user, msg: 'switched-in' }); json(res, 403, { error: 'sign in again to use the admin pages', code: 'reauth-required' }); return null; }
   return user;
 }
 function requireOwner(req, res) {
@@ -811,8 +827,10 @@ function requireOwner(req, res) {
 // with either, since it only ever calls its own API from its own pages.
 const SAME_SITE = /^strict$/i.test(process.env.SESSION_SAMESITE || '') ? 'Strict' : 'Lax';
 const expireCookie = name => `${name}=; Path=/; Max-Age=0; HttpOnly;${SECURE} SameSite=${SAME_SITE}`;
-function sessionCookie(user, at = null) {
-  const fresh = `${COOKIE}=${makeSession(user, 'c', at)}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly;${SECURE} SameSite=${SAME_SITE}`;
+// `kind` is 'c' for a sign-in and 's' for a quick switch (below), which some routes treat as less
+// than a sign-in: never a phone's token, and no admin route or new API token without fresh proof.
+function sessionCookie(user, at = null, kind = 'c') {
+  const fresh = `${COOKIE}=${makeSession(user, kind, at)}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly;${SECURE} SameSite=${SAME_SITE}`;
   // Signing in also retires any pre-upgrade cookie, so nobody is left carrying an unprefixed one
   // (or a shadowing copy of it) alongside the new session.
   return COOKIE === LEGACY_COOKIE ? [fresh] : [fresh, expireCookie(LEGACY_COOKIE)];
@@ -820,6 +838,47 @@ function sessionCookie(user, at = null) {
 const clearCookie = COOKIE === LEGACY_COOKIE
   ? [expireCookie(LEGACY_COOKIE)]
   : [expireCookie(COOKIE), expireCookie(LEGACY_COOKIE)];
+
+/* ---------- remembered accounts (quick switching, account-switch.js) ---------- */
+// The list lives in its own cookie beside the session, host-only and HttpOnly like it. Its entries
+// are signed with a key of their own, so none of them is a session anywhere else.
+const keyring = createKeyring({ secret: SECRET, idleDays: ACCOUNT_SWITCH_DAYS });
+const KEYS_COOKIE = SECURE ? '__Host-gymkeys' : 'gymkeys';
+// Session tokens a quick switch made (kind 's'): what a cookie copied out of a remembered browser
+// can do, so none of them is renewed like a phone's or counts as the pairing's proof.
+const phoneToken = s => !!s && s.bearer && s.kind !== 'c' && s.kind !== 's';
+const switchedIn = req => sessionOf(req)?.kind === 's';
+// The raw cookie value, or null when there is none or two different ones (as cookieToken: no
+// guessing which is real).
+function keysValue(req) {
+  const vals = cookieValues(req, KEYS_COOKIE);
+  return vals.length && vals.every(v => v === vals[0]) ? vals[0] : null;
+}
+// The account an entry names, while the entry still stands for it: the account exists, is not
+// disabled, and has not signed out everywhere since it was remembered.
+function rememberedUser(e) {
+  const user = db.users.find(u => u.id === e.uid);
+  return user && !user.disabled && sessionVersion(user) === e.sv ? user : null;
+}
+// Admins, trainers and gym leads are always locked, whatever the browser asked for: a switch must
+// never hand out one of those sessions without their passkey or password.
+const mustLock = user => isAdmin(user) || (TRAINERS && (r => r.trainer || r.lead)(trainerRolesOf(user.id)));
+const entryLocked = (e, user) => e.locked || mustLock(user);
+// The entries of this request's browser that still stand.
+const rememberedOf = req => keyring.parse(keysValue(req)).filter(rememberedUser);
+function keysCookie(list) {
+  const v = keyring.serialize(list);
+  return v ? `${KEYS_COOKIE}=${v}; Path=/; Max-Age=${ACCOUNT_SWITCH_DAYS * 86400}; HttpOnly;${SECURE} SameSite=${SAME_SITE}` : expireCookie(KEYS_COOKIE);
+}
+// The Set-Cookie list for a sign-in: the session, and with `remember: true` in the body (and the
+// feature on) the account added to this browser's list, locked when the body asks or the account
+// must be. Without it, a list the browser already holds is left as it is.
+function signInCookies(req, user, body) {
+  const cookies = sessionCookie(user);
+  if (!ACCOUNT_SWITCH || body?.remember !== true) return cookies;
+  const list = keyring.put(rememberedOf(req), { uid: user.id, sv: sessionVersion(user), locked: body.locked === true || mustLock(user) });
+  return [...cookies, keysCookie(list)];
+}
 
 /* ---------- CSRF ---------- */
 // SameSite=Lax keeps the session cookie off a genuinely cross-*site* request. It does not keep it
@@ -1224,7 +1283,10 @@ const THROTTLED = {
   'POST /api/watch/redeem': 'watch', 'POST /api/watch/pair': null,
   'DELETE /api/account/passkeys': null,
   // Deleting the account: the same, for the password that may prove it.
-  'POST /api/account/delete': null
+  'POST /api/account/delete': null,
+  // A quick switch mints a session, so it spends the budget like a sign-in, though nothing in it
+  // can be guessed (the entries are signed).
+  'POST /api/session/switch': null
 };
 
 // Which address the throttle counts against. Unlike clientIp() above, which only labels a log
@@ -1649,7 +1711,7 @@ const passwordRoutes = {
       if (!still()) return json(res, 401, WRONG);
     }
     audit(req, 'auth.password.ok', { user });
-    json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(user) });
+    json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': signInCookies(req, user, body) });
   },
 
   // For browsers that cannot make a passkey at all: plain http on a LAN address, some Firefox
@@ -2264,6 +2326,52 @@ const wrongAccount = (req, user) => {
 };
 const ACCOUNT_MISMATCH = { error: 'signed in as another account now', code: 'account-mismatch' };
 
+/* ---------- quick switching (ACCOUNT_SWITCH, docs/dev/QUICK_SWITCH.md) ---------- */
+// The accounts this browser remembers, and the switch between them. Each answer that changes the
+// list, or finds entries in it that no longer stand, writes it back.
+const switchRoutes = {
+  // Names only: no training data, so the sign-in screen can draw the tiles before anyone is in.
+  'GET /api/session/accounts': async (req, res) => {
+    const raw = keysValue(req);
+    const list = rememberedOf(req);
+    const me = readSession(req);
+    const accounts = list.map(e => {
+      const user = rememberedUser(e);
+      return { uid: user.id, name: user.name, locked: entryLocked(e, user), current: user === me };
+    });
+    const tidied = raw && keyring.serialize(list) !== raw ? { 'Set-Cookie': keysCookie(list) } : undefined;
+    json(res, 200, { accounts, mode: ACCOUNT_SWITCH, max: keyring.max }, tidied);
+  },
+
+  // A fresh session for a remembered, open account. Not a sign-in: the session is marked as a
+  // switch (kind 's'), and what that kind may not do is listed at phoneToken/switchedIn.
+  'POST /api/session/switch': async (req, res) => {
+    if (ACCOUNT_SWITCH === 'lan' && !isLocalAddress(limitAddress(req))) {
+      return json(res, 403, { error: 'switching accounts works only on the local network', code: 'not-local' });
+    }
+    const body = await readBody(req);
+    const uid = text(body.uid);
+    const list = rememberedOf(req);
+    const entry = list.find(e => e.uid === uid);
+    const user = entry && rememberedUser(entry);
+    if (!user) return json(res, 404, { error: 'this account is not remembered on this device', code: 'not-remembered' }, { 'Set-Cookie': keysCookie(list) });
+    if (entryLocked(entry, user)) return json(res, 403, { error: 'sign in to switch to this account', code: 'locked' });
+    if (oidcOnlyRefused(res, user)) return;
+    const from = readSession(req);
+    audit(req, 'auth.switch', { user, ...(from && from !== user ? { msg: 'from ' + from.name } : {}) });
+    json(res, 200, { user: publicUser(user) }, {
+      'Set-Cookie': [...sessionCookie(user, null, 's'), keysCookie(keyring.put(list, { uid: user.id, sv: entry.sv }))]
+    });
+  },
+
+  // One account out of this browser's list. Works signed out too: the sign-in screen's tiles.
+  'POST /api/session/forget': async (req, res) => {
+    const body = await readBody(req);
+    const list = keyring.remove(rememberedOf(req), text(body.uid));
+    json(res, 200, { ok: true }, { 'Set-Cookie': keysCookie(list) });
+  }
+};
+
 const mediaRoutes = {
   // The raw bytes of one file, named by the sha256 the client computed. media.js checks the
   // hash, the magic bytes, the caps, the quota and the free disk; this route only adds the
@@ -2577,6 +2685,8 @@ const routes = {
       signed_in: !!readSession(req),
       // Only when on, so an instance without passwords answers exactly as it did before (#118).
       ...(PASSWORD_LOGIN ? { password_login: true } : {}),
+      // Quick switching: public like password_login, since the sign-in screen shows the tiles.
+      ...(ACCOUNT_SWITCH ? { account_switch: ACCOUNT_SWITCH } : {}),
       // Scoped tokens (Settings → API tokens), and whether /mcp is served beside the app: for a
       // signed-in profile only, which is who can make one, so a stranger's answer stays as it was.
       ...(API_TOKENS && readSession(req) ? { api_tokens: true, ...(MCP_ON ? { mcp: true } : {}) } : {}),
@@ -2611,7 +2721,7 @@ const routes = {
     const s = sessionOf(req);
     if (!s) return json(res, 401, { error: 'not signed in' });
     const { user } = s;
-    const renew = s.bearer && s.kind !== 'c' && s.exp - Date.now() < SESSION_DAYS * 86400000 / 2;
+    const renew = phoneToken(s) && s.exp - Date.now() < SESSION_DAYS * 86400000 / 2;
     json(res, 200, { user: publicUser(user), ...(renew ? { token: makeSession(user) } : {}) });
   },
 
@@ -2693,11 +2803,21 @@ const routes = {
     json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(user) });
   },
 
+  // `account`: a sign-in for one account this browser remembers (a locked one, quick switching).
+  // Its passkeys are listed so the browser offers only those, and the challenge is bound to it.
+  // Only for an account in this browser's own list: anyone else asking gets the usual open
+  // options, so the route never lists a stranger's passkeys.
   'POST /api/login/options': async (req, res) => {
+    const body = ACCOUNT_SWITCH ? await readBody(req) : {};
+    const uid = typeof body.account === 'string' ? body.account : '';
+    const remembered = uid ? rememberedOf(req).find(e => e.uid === uid) : null;
+    const allowCredentials = remembered
+      ? db.creds.filter(c => c.userId === uid).map(c => ({ id: c.id, ...(c.transports ? { transports: c.transports } : {}) }))
+      : [];
     const options = await generateAuthenticationOptions({
-      rpID: RP_ID, userVerification: 'preferred', allowCredentials: []
+      rpID: RP_ID, userVerification: 'preferred', allowCredentials
     });
-    const cid = putChallenge({ kind: 'login', challenge: options.challenge });
+    const cid = putChallenge({ kind: 'login', challenge: options.challenge, ...(remembered ? { uid } : {}) });
     json(res, 200, { cid, options });
   },
 
@@ -2715,6 +2835,11 @@ const routes = {
       // the caller beyond the timestamp (and the network, if AUDIT_IP is on).
       auditFail(req, 'auth.login.fail', { ok: false, msg: 'unknown-credential' });
       return json(res, 404, { error: 'unknown passkey, create a profile first', code: 'unknown-credential' });
+    }
+    // A sign-in started for one remembered account (login/options `account`) finishes as that one.
+    if (c.uid && cred.userId !== c.uid) {
+      auditFail(req, 'auth.login.fail', { ok: false, uid: c.uid, msg: 'other-account' });
+      return json(res, 400, { error: 'this passkey belongs to another account', code: 'other-account' });
     }
     let verification;
     try {
@@ -2753,17 +2878,21 @@ const routes = {
     }
     if (oidcOnlyRefused(res, user)) return audit(req, 'auth.login.fail', { ok: false, user, msg: 'oidc-only' });
     audit(req, 'auth.login.ok', { user });
-    json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(user) });
+    json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': signInCookies(req, user, body) });
   },
 
   // Reads the session purely so the sign-out can be recorded; the cookie is cleared either way.
   // A logout with no valid cookie is a no-op and isn't worth an entry.
+  // A remembered account leaves this browser's list with it, unless `keep: true` asks to stay (the
+  // app's "Switch account", or a sign-out that means to come back by a tap).
   'POST /api/logout': async (req, res) => {
     const user = readSession(req);
+    const body = ACCOUNT_SWITCH ? await readBody(req) : {};
     if (user) audit(req, 'auth.logout', { user });
     // OIDC_LOGOUT: where the browser goes next to end the provider's session too.
     const out = user && oidcApi ? oidcApi.logoutUrl(user) : null;
-    json(res, 200, { ok: true, ...(out ? { provider_logout: out } : {}) }, { 'Set-Cookie': clearCookie });
+    const keys = ACCOUNT_SWITCH && user && body.keep !== true && keysValue(req) ? [keysCookie(keyring.remove(rememberedOf(req), user.id))] : [];
+    json(res, 200, { ok: true, ...(out ? { provider_logout: out } : {}) }, { 'Set-Cookie': [...clearCookie, ...keys] });
   },
 
   // "Sign out everywhere" — bumps this user's session version, which invalidates every cookie
@@ -2784,7 +2913,9 @@ const routes = {
     for (const r of revokeTokens(db, user.id)) logToken(user.id, 'token.end', r);
     saveDb();
     audit(req, 'auth.logout.all', { user });
-    json(res, 200, { ok: true }, { 'Set-Cookie': clearCookie });
+    // Its entry in every browser's list ended with the version; this browser's copy goes now.
+    const keys = keysValue(req) ? [keysCookie(rememberedOf(req))] : [];
+    json(res, 200, { ok: true }, { 'Set-Cookie': [...clearCookie, ...keys] });
   },
 
   // The account's own delete (App Store rule 5.1.1(v): an app you can sign up in lets you leave
@@ -2817,7 +2948,7 @@ const routes = {
     // replayed in an Authorization header is a Bearer too, and is told apart by its kind (`c`,
     // makeSession). Without this a cookie someone walked off with deleted a passkey-only profile
     // with no proof at all, the one case this route exists to refuse.
-    const paired = s.bearer && s.kind !== 'c';
+    const paired = phoneToken(s);
     const proof = paired && !passwordWayIn(user) ? 'device' : await proveOwner(req, res, user, body, 'account-delete');
     if (!proof) return;
     // Everything above awaited: the session may have ended, and another admin may have left.
@@ -2972,6 +3103,12 @@ const routes = {
       const user = readSession(req);
       if (!user) return json(res, 401, { error: 'not signed in' });
       const body = await readBody(req);
+      // A token outlives the session that made it, so a switched-in session (quick switching)
+      // asks the proof a change to a way in asks.
+      if (switchedIn(req)) {
+        if (!(await proveOwner(req, res, user, body, 'token-create'))) return;
+        if (readSession(req) !== user) return json(res, 401, { error: 'not signed in' });
+      }
       let made;
       try { made = createToken(db, user, { name: text(body.name), scopes: body.scopes, days: body.days }); }
       catch (e) { if (e instanceof ScopeError) return json(res, e.status, { error: e.message, code: e.code }); throw e; }
@@ -3119,6 +3256,8 @@ const routes = {
 
   // Absent entirely while PASSWORD_LOGIN is off, so each of them is a plain 404.
   ...(PASSWORD_LOGIN ? passwordRoutes : {}),
+  // Absent while ACCOUNT_SWITCH is off, so each is a plain 404.
+  ...(ACCOUNT_SWITCH ? switchRoutes : {}),
 
   // Always there: more passkeys and device links need nothing an instance has to switch on.
   ...passkeyRoutes,
