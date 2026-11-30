@@ -1,0 +1,157 @@
+# Quick account switching (web)
+
+Status: design proposal, nothing built. Scope: the web app only; the phone apps and their paired
+bearer token are unchanged.
+
+One browser remembers several accounts on the same server, and moving between them is one tap,
+without signing in again. Meant for a family or household that shares a laptop or tablet. It is
+built on the session system that exists today and adds no new kind of credential.
+
+## What exists today
+
+- **Server.** A session is one signed token, `<uid>:<exp>:<sv>:<kind>[:<at>]` (`makeSession`,
+  `api/server.js`), sent as the HttpOnly cookie `__Host-gymsid` (`gymsid` over plain http).
+  `sessionUser` checks it on every request: a bad signature, an expired token, a disabled or
+  deleted account, or a bumped `sv` (`POST /api/logout/all`) all refuse it.
+- **Changes to a way in** (passkeys, password, sign-in e-mail) go through `proveOwner`, which asks
+  for a passkey, the current password or a fresh provider sign-in, whatever the session.
+- **Client.** One local copy of the profile (`gym_state_v1`). `clearLocalSession`
+  (`frontend/src/store/useStore.js`) already removes everything one account leaves on a device:
+  sync markers, media, the openNutrition link, the phone Coach's waiting proposal. Other tabs
+  notice a different account taking the browser over through `gym_owner`.
+- **Stashes.** Changes the server has not seen, and a running workout, can be kept aside per
+  `server|uid` and come back when that account signs in here again.
+
+So a switch is "sign out, but stay remembered" followed by "sign in without a credential".
+
+## Server
+
+### The remembered accounts cookie
+
+A second cookie, `__Host-gymkeys` (`gymkeys` over plain http), HttpOnly, with the same `Secure` and
+`SameSite` settings as the session cookie. It holds a list of up to 6 session tokens in today's
+format, one per account.
+
+- Each token is verified exactly like the session cookie on every use, so signing out everywhere,
+  disabling an account or deleting it also takes it out of every browser's list. No new
+  revocation logic.
+- Page JavaScript never sees a token.
+- Duplicate uids, tampered or expired entries and anything past the cap are dropped when the
+  cookie is read, and the server writes back the cleaned list.
+- 6 tokens stay well under the 4 KB cookie limit.
+
+An entry can also be **locked**: the list keeps only the uid (signed, so it cannot be forged into
+another account's tile) and no session token. See "Locked accounts" below.
+
+### Routes
+
+| Route | Does |
+|---|---|
+| `GET /api/session/accounts` | The valid entries as `{ uid, name, avatar, locked, current }`. No training data. Works signed out, so the sign-in screen can show the tiles. |
+| `POST /api/session/switch {uid}` | When `uid` has a valid unlocked entry, sets a fresh session cookie for it. Audited as `session.switch`. Same CSRF and origin checks as every other POST. |
+| `POST /api/session/forget {uid}` | Removes one entry. |
+
+Each goes into `api/openapi.yaml` (`openapi-routes.test.js`) and `website/api.html`
+(`scripts/build-api-docs.mjs`).
+
+### Changes to existing routes
+
+- **Sign-in** (passkey, password, OIDC): with `remember: true` from the sign-in form, the account
+  is added to the list.
+- **`POST /api/logout`**: removes the current account from the list, unless `keep: true` (which a
+  switch sends).
+- **Web Push**: a switch moves this browser's push subscription to the account switched to, the
+  way a sign-out already handles it, so the previous account's rest timer and reminders stop
+  ringing here.
+- **`ACCOUNT_SWITCH`**: `on`, `off`, or `lan` (see "Network restriction"). Documented in
+  `docs/SELF_HOSTING.md` beside the other auth variables.
+
+## Client
+
+### `switchAccount(uid)` in `useStore`
+
+1. `settle()`, then push what is owed. When changes are still owed (offline), stop and offer what
+   sign-out offers today (retry, export, keep aside).
+2. A workout in progress: v1 refuses with "Finish or discard your workout first". Stashing it per
+   account (`stashActive`) and resuming it later is a possible follow-up.
+3. `stopTimers()`, then `POST /api/session/switch`.
+4. `clearLocalSession()` as it is, then the normal boot, which loads the new account from
+   `GET /api/data`. Other tabs follow through the existing `gym_owner` handover.
+
+v1 keeps no local copy per account: every switch loads from the server. That leaves the tab and
+ownership logic as it is. An instant, offline-capable switch (`gym_state_v1:<uid>`) is a phase 2
+job, since it touches sync and tab ownership.
+
+### Screens
+
+- **Account sheet**, opened from the account row in Settings and the avatar in the header: the
+  remembered accounts with their avatars, "Add another account" (the sign-in screen, keeping the
+  current account remembered), and "Remove from this device".
+- **Sign-in screen**: remembered accounts as tiles above the usual sign-in, a lock on locked ones.
+- **Sign-in form**: a "Remember on this device" checkbox, off by default.
+- Every new `t()` string goes into every locale pack (`scripts/check-locales.mjs`).
+
+## Security
+
+The risk this feature adds is physical: anyone at a shared browser can open any unlocked account
+in its list. That is the point of the feature, so the controls are about who ends up in the list,
+what a switched-in session can do, and how long an entry lasts.
+
+1. **Opt in.** An account is remembered only when its owner ticks "Remember on this device" while
+   signing in there. Nobody is put in the list by someone else.
+2. **Locked accounts.** An account can choose "Ask for my passkey when switching to me". Its entry
+   keeps no token, and tapping it starts a passkey sign-in limited to that account
+   (`allowCredentials`). Trainer, gym lead and admin accounts are always locked, enforced by the
+   server from the role.
+3. **Switched-in sessions are limited.** `proveOwner` already guards changes to a way in. A
+   session minted by a switch is marked as such (a new `kind`), and these also ask for fresh proof
+   in it: deleting the account, creating or changing API tokens, connecting integrations, and every
+   `/api/admin/*` route.
+4. **Entries expire.** An entry unused for 30 days drops out of the list, separately from
+   `SESSION_DAYS`.
+5. **Idle return** (per device, off by default): after a set time without use, the browser goes
+   back to the account picker. Meant for a family tablet.
+6. **Visible trail.** Each switch is audited (`session.switch`) and shown under Account → Devices
+   as "Switched in from this browser", so misuse can be spotted.
+
+### Network restriction (optional)
+
+`ACCOUNT_SWITCH=lan` allows `POST /api/session/switch` only from private addresses. It is an
+operator option on top of the controls above, not a replacement:
+
+- It does not address the main risk, since a person at the shared device is on the LAN.
+- It stops switching only while a laptop is away from home, and that laptop still holds the
+  session it was signed in with.
+- It depends on `clientIp()` seeing the real address. Behind a reverse proxy or a Cloudflare
+  tunnel that needs the proxy trust set up correctly (see the `REAL_IP_FROM` work in #1554), and
+  getting it wrong either blocks everyone or lets everyone through.
+
+### Considered and set aside: local-only profiles
+
+Profiles kept only in the browser, with no server account, remove the remote takeover risk but not
+the shared-device one, and lose sync, backups and the phone apps. Not worth it.
+
+## Family profiles (later)
+
+- **Managed profiles**: a child account with no passkey or password, reachable only through a
+  parent's remembered list. Admin-created accounts (`POST /api/admin/user/create` in #1619) cover
+  creating them; that part could be split out of #1619 on its own.
+- **Group logging**: #1619's group sessions (one person logs a workout for several people) fit
+  beside this and do not depend on it.
+
+## Tests
+
+- `api/test`: parsing the list (duplicates, tampered, expired, bumped `sv`, disabled, deleted,
+  over the cap, locked entries), `switch` and `forget`, each sign-in route adding with `remember`,
+  `logout` with and without `keep`, the extra proof in a switched-in session, `ACCOUNT_SWITCH=off`
+  and `lan`.
+- `frontend`: `switchAccount` with owed changes, during a workout, the clean path, a second tab
+  following the switch, and the push subscription moving.
+
+## Open questions
+
+1. `ACCOUNT_SWITCH` on by default, or off until an operator turns it on?
+2. Locked accounts: passkey only, or also a short PIN per profile? A PIN is easier for children
+   but is a new credential to store hashed and rate-limit.
+3. A running workout: refuse the switch (v1 as written) or stash it and resume it later?
+4. The cap of 6 and the 30-day expiry: right numbers, or settings?
