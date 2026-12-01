@@ -493,8 +493,9 @@ come, is in [docs/dev/QUICK_SWITCH.md](dev/QUICK_SWITCH.md).
   this device**. The list lives in its own HttpOnly cookie, at most 6 profiles.
 - A profile can be **locked**: switching to it asks for its passkey. Admins, trainers and gym
   leads are always locked, whatever was asked.
-- A session that came from a switch cannot reach the admin pages, and making an API token in it
-  asks for the password or passkey, as changing a way in already does.
+- A session that came from a switch never carries admin, trainer or gym lead powers: it ends if
+  the profile is given one of those roles. Making an API token, connecting an assistant or turning
+  on the calendar feed in it asks for the password or passkey, as changing a way in already does.
 - Signing out removes the profile from that browser's list. Signing out everywhere, disabling or
   deleting a profile removes it from every browser's list.
 - Every switch is in the audit log as `auth.switch`.

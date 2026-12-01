@@ -743,9 +743,10 @@ paths:
       description: >-
         Sets a new session cookie for an open account in this browser's list, without a
         credential, and moves it to the front of the list. Signed in or not. The session is
-        marked as a switch: it is never renewed as a phone token, the admin routes answer
-        `403 reauth-required` in it, and making an API token asks the same proof as a change
-        to a way in. Audited as `auth.switch`. **Not** CSRF-exempt.
+        marked as a switch: it is never renewed as a phone token, and making any token (an
+        API token, an assistant's connection, the calendar feed) asks the same proof as a
+        change to a way in. It ends once its account is made an admin, trainer or gym lead,
+        so a switch never carries those powers. Audited as `auth.switch`. **Not** CSRF-exempt.
       security: []
       requestBody:
         required: true
@@ -1288,7 +1289,12 @@ paths:
       tags: [tokens]
       operationId: calendarSet
       summary: Turn the calendar feed on, change what it shows, or make a new address
-      description: With a feed already on, `done` changes what it shows and the address stays. `renew` (or no feed yet) makes a new address and ends the old one.
+      description: >-
+        With a feed already on, `done` changes what it shows and the address stays. `renew` (or
+        no feed yet) makes a new address and ends the old one.
+        In a session made by a quick switch (`POST /api/session/switch`) it also asks the
+        proof a change to a way in asks (`current`, `credential` or `provider`, as
+        `POST /api/account/password`).
       requestBody:
         content:
           application/json:
@@ -4800,6 +4806,10 @@ paths:
       tags: [mcp]
       operationId: postOauthApprove
       summary: 'MCP connector: approve, making a scoped token'
+      description: >-
+        In a session made by a quick switch (`POST /api/session/switch`) it also asks the
+        proof a change to a way in asks (`current`, `credential` or `provider`, as
+        `POST /api/account/password`).
       responses:
         '200': { description: '`redirect`: back to the assistant with a one-time code.' }
         '401': { $ref: '#/components/responses/Unauthorized' }

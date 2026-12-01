@@ -177,9 +177,9 @@ test('signing out everywhere, disabling or deleting an account ends its entry in
   assert.equal(home.jar.has('gymkeys'), false);
 });
 
-test('a switched-in session is never a phone token, and asks proof for an API token and the admin pages', async t => {
+test('a switched-in session is never a phone token, asks proof for every kind of token, and ends once its account is made an admin', async t => {
   const users = [user('ana1', 'Ana'), user('own1', 'Owner', { admin: true })];
-  const h = await startServer(t, { users, env: { ADMIN_UIDS: 'own1' } });
+  const h = await startServer(t, { users, env: { ADMIN_UIDS: 'own1', MCP: '1' } });
   const b = h.browser();
   await b.login('Ana', { remember: true });
   await b.req('POST', '/api/logout', { body: { keep: true } });
@@ -199,14 +199,38 @@ test('a switched-in session is never a phone token, and asks proof for an API to
   const proved = await b.req('POST', '/api/tokens', { body: { name: 'x', scopes, current: GOOD } });
   assert.equal(proved.status, 200, JSON.stringify(proved.body));
 
-  // Made admin while the switched-in session is open: the admin pages want a sign-in.
+  // The calendar feed is a token too, and so is an assistant's connection.
+  const cal = await b.req('POST', '/api/calendar', { body: {} });
+  assert.equal(cal.body.code, 'current-required');
+  assert.equal((await b.req('POST', '/api/calendar', { body: { current: GOOD } })).status, 200);
+  const connect = await b.req('POST', '/api/oauth/approve', { body: { id: 'no-such-request' } });
+  assert.equal(connect.body.code, 'current-required');
+  // Past the proof, the same request is answered on its merits (here: nothing to approve).
+  assert.equal((await b.req('POST', '/api/oauth/approve', { body: { id: 'no-such-request', current: GOOD } })).body.code, 'expired');
+
+  // Made admin while the switched-in session is open: that session ends, so neither the admin
+  // pages nor anything else answer to it, and she is locked in the list from now on.
   const owner = h.browser('198.51.100.4');
   await owner.login('Owner');
   assert.equal((await owner.req('POST', '/api/admin/user/role', { body: { id: 'ana1', admin: true } })).status, 200);
-  const page = await b.req('GET', '/api/admin/users');
-  assert.equal(page.status, 403);
-  assert.equal(page.body.code, 'reauth-required');
-  // And she is locked in the list from now on.
+  assert.equal((await b.req('GET', '/api/admin/users')).status, 401);
+  assert.equal(await b.me(), null);
+  assert.equal((await b.accounts())[0].locked, true);
+});
+
+test('a switched-in session ends once its account becomes a trainer', async t => {
+  const users = [user('ana1', 'Ana'), user('own1', 'Owner', { admin: true })];
+  const h = await startServer(t, { users, env: { ADMIN_UIDS: 'own1', TRAINERS: '1' } });
+  const b = h.browser();
+  await b.login('Ana', { remember: true });
+  await b.req('POST', '/api/logout', { body: { keep: true } });
+  assert.equal((await b.req('POST', '/api/session/switch', { body: { uid: 'ana1' } })).status, 200);
+  assert.equal(await b.me(), 'Ana');
+  const owner = h.browser('198.51.100.4');
+  await owner.login('Owner');
+  const made = await owner.req('POST', '/api/admin/user/trainer', { body: { id: 'ana1', free: true } });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.equal(await b.me(), null);
   assert.equal((await b.accounts())[0].locked, true);
 });
 

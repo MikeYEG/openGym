@@ -800,6 +800,10 @@ function sessionUser(tok) {
   // payload (it still had to pass the HMAC, so this is belt-and-braces) and is refused outright.
   const claimed = ver === undefined ? 0 : Number(ver);
   if (!Number.isInteger(claimed) || claimed !== sessionVersion(user)) return null;
+  // A session a quick switch made (kind 's') ends once its account must be locked: made an admin,
+  // trainer or gym lead after the switch. A switch never hands out those powers (mustLock), and
+  // this keeps it so on every route at once, the trainer and admin routes included.
+  if (kind === 's' && mustLock(user)) return null;
   return { user, exp: +exp, kind: kind || null, at: at ? parseInt(at, 36) || null : null };
 }
 function readSession(req) {
@@ -812,9 +816,6 @@ function requireAdmin(req, res) {
   // Only the 403 is recorded: a 401 is any unauthenticated bot poking /api/admin/*, and
   // logging those would bury the events an operator actually wants to see.
   if (!isAdmin(user)) { audit(req, 'admin.denied', { ok: false, user }); json(res, 403, { error: 'forbidden' }); return null; }
-  // A quick switch never reaches an admin route (admins are always locked, see mustLock); this is
-  // for an account made admin while a switched-in session of it was open.
-  if (switchedIn(req)) { audit(req, 'admin.denied', { ok: false, user, msg: 'switched-in' }); json(res, 403, { error: 'sign in again to use the admin pages', code: 'reauth-required' }); return null; }
   return user;
 }
 function requireOwner(req, res) {
@@ -1620,6 +1621,16 @@ async function proveOwner(req, res, user, body, act) {
   if (user.pw !== rec) { check.void(); return wrongCurrent(); }
   check.ok();
   return 'password';
+}
+
+// A token outlives the session that made it, so in a session a quick switch made (kind 's') every
+// way of making one (API tokens, an assistant's connection, the calendar feed) asks the proof a
+// change to a way in asks. True when the caller may go on; otherwise the answer is already sent.
+async function tokenProof(req, res, user, body, act) {
+  if (!switchedIn(req)) return true;
+  if (!(await proveOwner(req, res, user, body, act))) return false;
+  if (readSession(req) !== user) { json(res, 401, { error: 'not signed in' }); return false; }
+  return true;
 }
 
 if (PASSWORD_LOGIN) warmUp();
@@ -2599,6 +2610,7 @@ function oauthRoutes() {
       const user = readSession(req);
       if (!user) return json(res, 401, { error: 'not signed in' });
       const body = await readBody(req);
+      if (!(await tokenProof(req, res, user, body, 'token-create'))) return;
       let made = null;
       try {
         const r = oauth.approve(oauthPending, oauthCodes, text(body.id), { scopes: body.scopes, days: body.days }, (name, scopes, days) => {
@@ -3103,12 +3115,7 @@ const routes = {
       const user = readSession(req);
       if (!user) return json(res, 401, { error: 'not signed in' });
       const body = await readBody(req);
-      // A token outlives the session that made it, so a switched-in session (quick switching)
-      // asks the proof a change to a way in asks.
-      if (switchedIn(req)) {
-        if (!(await proveOwner(req, res, user, body, 'token-create'))) return;
-        if (readSession(req) !== user) return json(res, 401, { error: 'not signed in' });
-      }
+      if (!(await tokenProof(req, res, user, body, 'token-create'))) return;
       let made;
       try { made = createToken(db, user, { name: text(body.name), scopes: body.scopes, days: body.days }); }
       catch (e) { if (e instanceof ScopeError) return json(res, e.status, { error: e.message, code: e.code }); throw e; }
@@ -3146,6 +3153,8 @@ const routes = {
       const user = readSession(req);
       if (!user) return json(res, 401, { error: 'not signed in' });
       const body = await readBody(req);
+      // Making the feed or widening it to workouts: both change what a long-lived link can read.
+      if (!(await tokenProof(req, res, user, body, 'token-create'))) return;
       const done = body.done === true;
       const scopes = { plans: 'view', workouts: done ? 'view' : 'off' };
       const cur = calRow(user.id);

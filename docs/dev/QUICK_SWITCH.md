@@ -19,9 +19,12 @@ app only; the phone apps and their paired bearer token are unchanged.
 - A locked entry signs in through `POST /api/login/options` with `account: <uid>`: only that
   account's passkeys are offered, and the challenge only signs that account in. The route lists
   passkeys only for an account already in the caller's own list.
-- A switched-in session: never renewed or trusted as a phone token, `403 reauth-required` on
-  every admin route, and `POST /api/tokens` asks `proveOwner`. Changes to a way in, pairing and
-  the account delete already asked it. Integrations and the Coach credential are not gated yet.
+- A switched-in session: never renewed or trusted as a phone token, and every way of making a
+  token (`POST /api/tokens`, `POST /api/oauth/approve`, `POST /api/calendar`) asks `proveOwner`
+  (`tokenProof`). Changes to a way in, pairing and the account delete already asked it. The
+  session ends (`sessionUser`) once its account must be locked, so an account made an admin,
+  trainer or gym lead after a switch loses that session on every route at once.
+  Integrations and the Coach credential are not gated yet.
 - The audit event is `auth.switch` (beside `auth.login.ok`), with the account switched from.
 - `GET /api/session/accounts` returns names, not avatars: avatars live in the synced profile, not
   in `db.json`. The app can show them from its own copy.
