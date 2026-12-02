@@ -1,6 +1,33 @@
 // Danish UI strings. Keys are the English source strings (see lib/i18n.js).
 // Started by @jonasdkgit (#1039); the strings the app learnt since were filled in by the maintainer.
 export default {
+  // --- quick account switching (ACCOUNT_SWITCH) ---
+  "Add another account": "Tilføj en anden konto",
+  "Add another account to this device": "Tilføj en anden konto på denne enhed",
+  "Add another account?": "Tilføj en anden konto?",
+  "Anyone using this browser can then switch to your profile without signing in.": "Alle, der bruger denne browser, kan så skifte til din profil uden at logge ind.",
+  "Ask me to sign in when switching to me": "Bed om login, når der skiftes til mig",
+  "Asks for a sign-in": "Beder om login",
+  "Couldn’t remove it. Try again.": "Kunne ikke fjerne den. Prøv igen.",
+  "Couldn’t switch accounts.": "Kunne ikke skifte konto.",
+  "Or sign in another way": "Eller log ind på en anden måde",
+  "Remember on this device": "Husk på denne enhed",
+  "Remove from this device": "Fjern fra denne enhed",
+  "Sign in to switch": "Log ind for at skifte",
+  "Switch account": "Skift konto",
+  "Switch anyway": "Skift alligevel",
+  "Switched to {0}": "Skiftet til {0}",
+  "Switching accounts works only on your home network.": "Skift af konto virker kun på dit hjemmenetværk.",
+  "That account is no longer remembered on this device. Sign in to it instead.": "Den konto huskes ikke længere på denne enhed. Log ind på den i stedet.",
+  "That passkey belongs to another account.": "Den adgangsnøgle hører til en anden konto.",
+  "The profile itself stays as it is. Only this browser forgets it.": "Selve profilen forbliver, som den er. Kun denne browser glemmer den.",
+  "This account asks for a passkey, and this browser has none.": "Denne konto beder om en adgangsnøgle, og denne browser har ingen.",
+  "This profile is not remembered on this device. Sign in with “Remember on this device” ticked to switch back to it later.": "Denne profil huskes ikke på denne enhed. Log ind med „Husk på denne enhed“ markeret for at skifte tilbage til den senere.",
+  "Use a passkey": "Brug en adgangsnøgle",
+  "Use a password": "Brug en adgangskode",
+  "You are signed out here first. This profile is not remembered on this device, so switching back to it means signing in.": "Du bliver først logget ud her. Denne profil huskes ikke på denne enhed, så at skifte tilbage betyder at logge ind.",
+  "You are signed out here first. {0} stays on this device, so you can switch back to it.": "Du bliver først logget ud her. {0} bliver på denne enhed, så du kan skifte tilbage.",
+  "{0} removed from this device": "{0} fjernet fra denne enhed",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Ure",
   "Set once": "Indstil én gang",

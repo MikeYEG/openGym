@@ -1,9 +1,10 @@
 # Quick account switching (web)
 
-Status: server side built (`api/account-switch.js`, the `/api/session/*` routes in
-`api/server.js`, tests in `api/test/account-switch.test.js` and
-`api/test/server-account-switch.test.js`). The web app's side is not built yet. Scope: the web
-app only; the phone apps and their paired bearer token are unchanged.
+Status: built. Server: `api/account-switch.js`, the `/api/session/*` routes in `api/server.js`,
+tests in `api/test/account-switch.test.js` and `api/test/server-account-switch.test.js`. Web app:
+`frontend/src/lib/account-switch.js`, `components/AccountSwitch.jsx`,
+`components/RememberChoice.jsx` and `switchAccount` in `store/useStore.js`, tests beside each.
+Scope: the web app only; the phone apps and their paired bearer token are unchanged.
 
 ## What the server build settled
 
@@ -28,13 +29,40 @@ app only; the phone apps and their paired bearer token are unchanged.
 - The audit event is `auth.switch` (beside `auth.login.ok`), with the account switched from.
 - `GET /api/session/accounts` returns names, not avatars: avatars live in the synced profile, not
   in `db.json`. The app can show them from its own copy.
-- The push subscription is left to the app, which already unsubscribes before a sign-out; a
-  switch must do the same before `POST /api/session/switch`.
+- The push subscription is handled the way a sign-out and a sign-in handle it today: nothing is
+  unsubscribed, and the boot effect in `App.jsx` (`syncPushSubscription`, run when the user id
+  changes) registers the browser's subscription again under the account switched to.
 - OIDC_ONLY refuses a switch for non-admins, as it refuses their passkey and password sign-ins.
 
 One browser remembers several accounts on the same server, and moving between them is one tap,
 without signing in again. Meant for a family or household that shares a laptop or tablet. It is
 built on the session system that exists today and adds no new kind of credential.
+
+## What the web build settled
+
+- `switchAccount(uid, { force, proof })` follows `signOut` step for step: `settle()`, refuse
+  while changes are owed unless `force` keeps them aside (`stashOwed`), stop the timers, keep a
+  running workout aside for its account (`stashActive`). Then `POST /api/session/switch`, or for
+  a locked account `POST /api/login/verify` with the passkey proof taken before anything changed
+  (`remember: true, locked: true`, so it stays remembered and locked). Then `clearLocalSession()`,
+  and the caller signs in as every sign-in does (`setUser` with `adopt`, `adoptProfile`), which
+  loads the account from the server and brings back what it kept aside here. No page reload.
+- So a running workout does not block a switch (open question 3): it waits on this device for
+  its account, as it does after a sign-out.
+- The "not everything is on your server yet" sheet (`leaveServer`, `OwedSheet`) gained a
+  `switch` kind and carries `opts` (the account and the proof) through every retry.
+- "Add another account" is a sign-out with `keep: true`; a sign-out whose request did not get
+  through is sent again at the next start with the same `keep` (`gym_logout_owed` holds `keep`).
+- A locked account opens with its passkey, or with its password on the password sheet (the name
+  filled in) where the server offers passwords; with both, the person picks. The password way
+  signs the current account out first, keeping it remembered.
+- "Remember on this device" sits under the passkey button on the sign-in screen and in the
+  password sheet, with "Ask me to sign in when switching to me" once it is ticked. The sign-in
+  form's choice is what is stored, locked or not, each time the account signs in remembered.
+- Screens: the remembered accounts on the sign-in screen (one button each, a lock on locked ones,
+  "Remove from this device"), and "Switch account" in Settings → Account, a menu sheet with the
+  other accounts, "Add another account" and "Remove from this device". Not built: the header
+  avatar entry point and the idle return to the account picker.
 
 ## What exists today
 
@@ -102,8 +130,8 @@ Each goes into `api/openapi.yaml` (`openapi-routes.test.js`) and `website/api.ht
 
 1. `settle()`, then push what is owed. When changes are still owed (offline), stop and offer what
    sign-out offers today (retry, export, keep aside).
-2. A workout in progress: v1 refuses with "Finish or discard your workout first". Stashing it per
-   account (`stashActive`) and resuming it later is a possible follow-up.
+2. A workout in progress is kept aside for its account (`stashActive`) and comes back when that
+   account does, as after a sign-out.
 3. `stopTimers()`, then `POST /api/session/switch`.
 4. `clearLocalSession()` as it is, then the normal boot, which loads the new account from
    `GET /api/data`. Other tabs follow through the existing `gym_owner` handover.
@@ -183,5 +211,5 @@ the shared-device one, and lose sync, backups and the phone apps. Not worth it.
 1. `ACCOUNT_SWITCH` default: settled, off (see above).
 2. Locked accounts: passkey only, or also a short PIN per profile? A PIN is easier for children
    but is a new credential to store hashed and rate-limit.
-3. A running workout: refuse the switch (v1 as written) or stash it and resume it later?
+3. A running workout: settled, kept aside for its account (see above).
 4. The cap of 6 and the 30-day expiry: right numbers, or settings?

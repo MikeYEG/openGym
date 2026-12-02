@@ -2,6 +2,33 @@
 export const metadata = { description: 'Diario personale di allenamento e peso corporeo' }
 
 export default {
+  // --- quick account switching (ACCOUNT_SWITCH) ---
+  "Add another account": "Aggiungi un altro account",
+  "Add another account to this device": "Aggiungi un altro account a questo dispositivo",
+  "Add another account?": "Aggiungere un altro account?",
+  "Anyone using this browser can then switch to your profile without signing in.": "Chiunque usi questo browser potrà passare al tuo profilo senza accedere.",
+  "Ask me to sign in when switching to me": "Chiedi un accesso quando si passa a me",
+  "Asks for a sign-in": "Chiede un accesso",
+  "Couldn’t remove it. Try again.": "Non è stato possibile rimuoverlo. Riprova.",
+  "Couldn’t switch accounts.": "Non è stato possibile cambiare account.",
+  "Or sign in another way": "Oppure accedi in un altro modo",
+  "Remember on this device": "Ricorda su questo dispositivo",
+  "Remove from this device": "Rimuovi da questo dispositivo",
+  "Sign in to switch": "Accedi per cambiare",
+  "Switch account": "Cambia account",
+  "Switch anyway": "Cambia comunque",
+  "Switched to {0}": "Passato a {0}",
+  "Switching accounts works only on your home network.": "Cambiare account funziona solo sulla tua rete di casa.",
+  "That account is no longer remembered on this device. Sign in to it instead.": "Questo account non è più ricordato su questo dispositivo. Accedi invece.",
+  "That passkey belongs to another account.": "Questa passkey appartiene a un altro account.",
+  "The profile itself stays as it is. Only this browser forgets it.": "Il profilo resta com’è. Solo questo browser lo dimentica.",
+  "This account asks for a passkey, and this browser has none.": "Questo account chiede una passkey, e questo browser non ne ha.",
+  "This profile is not remembered on this device. Sign in with “Remember on this device” ticked to switch back to it later.": "Questo profilo non è ricordato su questo dispositivo. Accedi con «Ricorda su questo dispositivo» spuntato per tornarci più tardi.",
+  "Use a passkey": "Usa una passkey",
+  "Use a password": "Usa una password",
+  "You are signed out here first. This profile is not remembered on this device, so switching back to it means signing in.": "Prima esci da qui. Questo profilo non è ricordato su questo dispositivo, quindi per tornarci dovrai accedere.",
+  "You are signed out here first. {0} stays on this device, so you can switch back to it.": "Prima esci da qui. {0} resta su questo dispositivo, così puoi tornarci.",
+  "{0} removed from this device": "{0} rimosso da questo dispositivo",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Orologi",
   "Set once": "Da impostare una volta",

@@ -60,7 +60,8 @@ const STASH_FILE = 'opengym-stash.json'
 // A browser sign-out whose request never reached the server. The session cookie is HttpOnly, so
 // only the server's answer to /api/logout takes it out of the browser; until that answer comes,
 // boot sends the logout again instead of asking /api/me, which would sign the browser straight
-// back in with no passkey or password. Any sign-in replaces the cookie and clears the mark.
+// back in with no passkey or password. Any sign-in replaces the cookie and clears the mark. The
+// mark is 'keep' for a sign-out that keeps the account remembered here (ACCOUNT_SWITCH), '1' else.
 const LOGOUT_OWED_KEY = 'gym_logout_owed'
 // A sign-in (or a phone's pairing) whose question about this device's own entries has not been
 // answered yet (adoptProfile): { uid, rejoined, alwaysAsk }. Until it is, nothing syncs — the copy
@@ -69,11 +70,13 @@ const LOGOUT_OWED_KEY = 'gym_logout_owed'
 // question was open). Kept in storage so an app killed with the question open asks it again on
 // the next start instead of pushing the copy it still holds.
 const ADOPT_KEY = 'gym_adopt'
-// Reads the mark with no argument, sets or clears it with one. Storage that cannot be read owes nothing.
+// Reads the mark with no argument ('1', 'keep' or false), sets or clears it with one. Storage
+// that cannot be read owes nothing.
+const logoutBody = keep => (keep ? '{"keep":true}' : '{}')
 function logoutOwed(on) {
   try {
-    if (on === undefined) return localStorage.getItem(LOGOUT_OWED_KEY) === '1'
-    if (on) localStorage.setItem(LOGOUT_OWED_KEY, '1'); else localStorage.removeItem(LOGOUT_OWED_KEY)
+    if (on === undefined) { const v = localStorage.getItem(LOGOUT_OWED_KEY); return v === '1' || v === 'keep' ? v : false }
+    if (on) localStorage.setItem(LOGOUT_OWED_KEY, on === 'keep' ? 'keep' : '1'); else localStorage.removeItem(LOGOUT_OWED_KEY)
   } catch { /* private mode with storage blocked */ }
   return false
 }
@@ -2043,8 +2046,10 @@ export const useStore = create((set, get) => {
        device (stashOwed) and comes back when it next reaches this server as this account. If
        even that cannot be written, nothing is wiped ({ owed, count, stashed: false }).
        Otherwise { owed: false } or { owed: true, count, stashed: true }, signed out. A workout
-       running here is kept aside either way (stashActive), and the rest and hold timers stop. */
-    async signOut({ force = false } = {}) {
+       running here is kept aside either way (stashActive), and the rest and hold timers stop.
+       `keep` leaves the account in this browser's remembered list (ACCOUNT_SWITCH): "Add another
+       account" signs out that way. */
+    async signOut({ force = false, keep = false } = {}) {
       await settle()
       const left = get().unsyncedChanges()
       if (left.owed && !force) return owedResult(left)
@@ -2054,7 +2059,7 @@ export const useStore = create((set, get) => {
       // The device is signed out either way. A request that did not get through leaves the cookie
       // behind, still valid, so the logout is owed until the server answers it (see boot).
       let out = null
-      try { out = await api('/api/logout', { method: 'POST', body: '{}' }) } catch (e) { if (!MOBILE) logoutOwed(true) }
+      try { out = await api('/api/logout', { method: 'POST', body: logoutBody(keep) }) } catch (e) { if (!MOBILE) logoutOwed(keep ? 'keep' : true) }
       await clearLocalSession()
       // OIDC_LOGOUT: the provider's session ends too, in this browser (the phone has none of it).
       if (!MOBILE && typeof out?.provider_logout === 'string' && /^https?:\/\//.test(out.provider_logout)) window.location.assign(out.provider_logout)
@@ -2125,6 +2130,31 @@ export const useStore = create((set, get) => {
       if (!left.owed && !(await stashActive())) return { owed: true, count: 0, stashed: false }
       await clearLocalSession()
       return left.owed ? owedResult(left, { stashed: true }) : { owed: false }
+    },
+
+    /* Quick account switching (ACCOUNT_SWITCH, docs/dev/QUICK_SWITCH.md): this browser moves to
+       another account it remembers, without a sign-in. The same rules as signOut, in the same
+       order: nothing owed is wiped unless `force` keeps it aside, a running workout is kept aside
+       for when this account comes back (stashActive), and the timers stop while the session can
+       still call their push off. Then the server mints the other account's session: a switch
+       (`uid`), or, for a locked account, the sign-in its passkey `proof` ({ cid, credential },
+       taken before anything here changed) makes, which keeps it remembered and locked. A refusal throws, with this account still
+       signed in and its copy as it was. Signed in as the other account, this device's copy is
+       wiped as a sign-out wipes it; the caller then signs in as usual (setUser, adoptProfile),
+       which loads the new account and brings back what it kept aside here.
+       { owed: false, user } or, forced, { owed: true, count, stashed: true, user }. */
+    async switchAccount(uid, { force = false, proof = null } = {}) {
+      await settle()
+      const left = get().unsyncedChanges()
+      if (left.owed && !force) return owedResult(left)
+      await stopTimers()
+      if (left.owed && !(await stashOwed())) return owedResult(left, { stashed: false })
+      if (!left.owed && !(await stashActive())) return { owed: true, count: 0, stashed: false }
+      const res = proof
+        ? await api('/api/login/verify', { method: 'POST', body: JSON.stringify({ ...proof, remember: true, locked: true }) })
+        : await api('/api/session/switch', { method: 'POST', body: JSON.stringify({ uid }) })
+      await clearLocalSession()
+      return left.owed ? owedResult(left, { stashed: true, user: res.user }) : { owed: false, user: res.user }
     },
 
     // Settings → "Delete my account": the server removes the profile and everything of it
@@ -2262,7 +2292,7 @@ export const useStore = create((set, get) => {
       // A sign-out that could not reach the server: finish it first. Still unanswered, the
       // browser stays signed out rather than adopt the session it left behind.
       if (logoutOwed()) {
-        try { await api('/api/logout', { method: 'POST', body: '{}' }); logoutOwed(false) } catch { /* owed until it is answered */ }
+        try { await api('/api/logout', { method: 'POST', body: logoutBody(logoutOwed() === 'keep') }); logoutOwed(false) } catch { /* owed until it is answered */ }
         if (logoutOwed()) { finishBoot(); return }
       }
       // Back from the identity provider (lib/oidc.js): a fresh sign-in is a sign-in like a

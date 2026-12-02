@@ -438,16 +438,21 @@ export async function passkeyRegister(name, code) {
 // One passkey ceremony, not yet sent anywhere: /api/login/verify turns it into a sign-in, and
 // the account routes take it as proof that the owner is here (#118, #95). `signal` calls the
 // prompt off — a sheet that asked for it and was closed meanwhile (components/PasswordAuth.jsx,
-// ProveOwner) — which then rejects with an AbortError.
-export async function passkeyAssertion({ signal } = {}) {
-  const { cid, options } = await api('/api/login/options', { method: 'POST', body: '{}' })
+// ProveOwner) — which then rejects with an AbortError. `account` asks for that one account's
+// passkeys only: a locked account in this browser's remembered list (ACCOUNT_SWITCH, lib/account-switch.js).
+export async function passkeyAssertion({ signal, account } = {}) {
+  const { cid, options } = await api('/api/login/options', { method: 'POST', body: JSON.stringify(account ? { account } : {}) })
   const cred = await navigator.credentials.get({ publicKey: toRequestOptions(options), ...(signal ? { signal } : {}) })
   return { cid, credential: credToJSON(cred) }
 }
-export async function passkeyLogin() {
-  const res = await api('/api/login/verify', { method: 'POST', body: JSON.stringify(await passkeyAssertion()) })
+// `remember` ({ remember, locked }, see lib/account-switch.js) keeps the account in this
+// browser's list of remembered accounts; a server without ACCOUNT_SWITCH ignores it.
+export async function passkeyLogin({ account, remember } = {}) {
+  const res = await api('/api/login/verify', { method: 'POST', body: JSON.stringify({ ...(await passkeyAssertion({ account })), ...rememberBody(remember) }) })
   return res.user
 }
+// Only what was chosen goes: a body without the fields is the sign-in it always was.
+export const rememberBody = r => (r?.remember ? { remember: true, ...(r.locked ? { locked: true } : {}) } : {})
 // A creation ceremony on options the server has already handed out: another passkey for a
 // signed-in profile, or one made with a code from another device (#95, components/Passkeys.jsx).
 // The options come in an earlier step so the prompt opens straight from the tap that asks for it.
@@ -465,8 +470,8 @@ const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(bo
 // `name` is whatever was typed in "Name or e-mail": it goes in the original `name` field, which
 // the server matches against the profile's sign-in e-mail when it holds an "@" and against the
 // name otherwise — so the app and a server a version apart still understand each other.
-export async function passwordLogin(name, password) {
-  return (await post('/api/login/password', { name, password })).user
+export async function passwordLogin(name, password, remember) {
+  return (await post('/api/login/password', { name, password, ...rememberBody(remember) })).user
 }
 // `email` is optional, and sent only when there is one: a server from before the field would
 // otherwise ignore it without a word, which is the same thing.

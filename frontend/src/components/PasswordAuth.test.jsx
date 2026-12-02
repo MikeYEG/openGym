@@ -118,7 +118,7 @@ describe('PasswordSignInSheet', () => {
     expect(pw.type).toBe('password')
     type(name, '  Ana '); type(pw, 'correct horse battery')
     await submit(host)
-    expect(mocks.passwordLogin).toHaveBeenCalledWith('Ana', 'correct horse battery')
+    expect(mocks.passwordLogin).toHaveBeenCalledWith('Ana', 'correct horse battery', { remember: false, locked: false })
     expect(mocks.setUser).toHaveBeenCalledWith({ id: 'u1', name: 'Ana' }, { adopt: true })   // nothing syncs until the question is answered
     expect(close).toHaveBeenCalled()
     expect(mocks.adoptProfile).toHaveBeenCalled()
@@ -175,7 +175,7 @@ describe('PasswordSignInSheet', () => {
     expect(mocks.passwordLogin).not.toHaveBeenCalled()
     type(field, ' Ana@Example.com '); type(byPlaceholder(host, 'Password'), 'correct horse battery')
     await submit(host)
-    expect(mocks.passwordLogin).toHaveBeenCalledWith('Ana@Example.com', 'correct horse battery')
+    expect(mocks.passwordLogin).toHaveBeenCalledWith('Ana@Example.com', 'correct horse battery', { remember: false, locked: false })
     expect(mocks.setUser).toHaveBeenCalledWith({ id: 'u1', name: 'Ana' }, { adopt: true })
   })
 

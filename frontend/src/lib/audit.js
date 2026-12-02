@@ -21,6 +21,8 @@ const LABELS = {
   'auth.register.denied': 'Signup refused',
   'auth.logout': 'Signed out',
   'auth.logout.all': 'Signed out everywhere',
+  // Quick account switching (ACCOUNT_SWITCH): a remembered account opened without a sign-in.
+  'auth.switch': 'Switched accounts on a shared browser',
   // Settings → "Delete my account": the profile removed itself and everything of theirs.
   'auth.account.delete': 'Deleted their own account',
   // Device pairing (Settings → "Pair the mobile app"): the code is minted in a signed-in browser
@@ -119,6 +121,8 @@ const REASONS = {
   'token-invalid': 'an unknown, revoked or ended token',
   'no-token': 'no token was sent',
   'unknown-credential': 'unknown passkey',
+  // A locked remembered account's sign-in (ACCOUNT_SWITCH) answered with another account's passkey.
+  'other-account': 'the passkey belongs to another account than the one asked for',
   'verify-error': 'the passkey could not be verified',
   'not-verified': 'the passkey was rejected',
   'user-missing': 'the passkey points at a profile that no longer exists',

@@ -15,6 +15,7 @@ import { DEMO } from '../lib/demo.js'
 import { askAddDeviceData, menuSheet } from '../sheets.jsx'
 import { ConnectSheet, CfAccessSheet } from '../views/MobileOnboarding.jsx'
 import { passwordOn, openPasswordSignIn } from './PasswordAuth.jsx'
+import { switchError } from '../lib/account-switch.js'
 import { Section, Row, Button } from './ui.jsx'
 
 const ui = () => useUI.getState()
@@ -152,6 +153,9 @@ export async function passkeySignIn() {
    the device until it reaches this server as this account again. `done(result)` runs once the
    device has actually left. */
 const LEAVE = {
+  // Quick account switching (components/AccountSwitch.jsx): `o.uid` and, for a locked account,
+  // its passkey `o.proof`. A refusal is the server's to word (lib/account-switch.js).
+  switch: { run: (st, o) => st.switchAccount(o.uid, o), anyway: () => t('Switch anyway'), failed: () => t('Couldn’t switch accounts.'), error: e => switchError(e) },
   disconnect: { run: (st, o) => st.disconnectServer(o), anyway: () => t('Disconnect anyway'), failed: () => t('Couldn’t disconnect. You’re still connected.') },
   signout: { run: (st, o) => st.signOut(o), anyway: () => t('Sign out anyway'), failed: () => t('Couldn’t sign out. You’re still signed in.') },
   everywhere: { run: (st, o) => st.signOutAll(o), anyway: () => t('Sign out anyway'), failed: () => t('Couldn’t sign out everywhere. You’re still signed in.') },
@@ -159,15 +163,16 @@ const LEAVE = {
 async function attempt(kind, opts) {
   try { return await LEAVE[kind].run(useStore.getState(), opts) }
   catch (e) {   // only a local failure lands here (signOut swallows a failed logout request); each says which action it was
-    toast(LEAVE[kind].failed())
+    toast(LEAVE[kind].error && e?.data ? LEAVE[kind].error(e) : LEAVE[kind].failed())
     return null
   }
 }
-export async function leaveServer(kind, { exportBackup, exportBackupZip, done }) {
-  const r = await attempt(kind)
+// `opts` go to the store each time it is asked: signOut's `keep`, switchAccount's `uid` and `proof`.
+export async function leaveServer(kind, { exportBackup, exportBackupZip, done, opts }) {
+  const r = await attempt(kind, opts)
   if (!r) return
   if (r.owed && !r.stashed) {
-    ui().openSheet(close => <OwedSheet kind={kind} count={r.count} media={r.media || 0} exportBackup={exportBackup} exportBackupZip={exportBackupZip} done={done} close={close} />, { kind: 'center', locked: true })
+    ui().openSheet(close => <OwedSheet kind={kind} opts={opts} count={r.count} media={r.media || 0} exportBackup={exportBackup} exportBackupZip={exportBackupZip} done={done} close={close} />, { kind: 'center', locked: true })
     return
   }
   done(r)
@@ -176,7 +181,7 @@ export async function leaveServer(kind, { exportBackup, exportBackupZip, done })
 // `media`: photos or videos of custom exercises the server has not confirmed (useStore
 // unsyncedChanges). They are owed like any change, so the sheet names them; while there are any,
 // its export writes the backup with them (the plain JSON would leave exactly those out).
-export function OwedSheet({ kind, count: count0, media: media0 = 0, exportBackup, exportBackupZip, done, close }) {
+export function OwedSheet({ kind, opts, count: count0, media: media0 = 0, exportBackup, exportBackupZip, done, close }) {
   const sync = useStore(s => s.sync)
   const [count, setCount] = useState(count0)
   const [media, setMedia] = useState(media0)
@@ -194,7 +199,7 @@ export function OwedSheet({ kind, count: count0, media: media0 = 0, exportBackup
     // have been fixed since, and a file refused for good would otherwise hold this sheet open on
     // every try.
     await syncMedia({ force: true, retryRejected: true })
-    const r = await attempt(kind)
+    const r = await attempt(kind, opts)
     setBusy(false)
     if (!r) return
     if (!r.owed || r.stashed) return finish(r)
@@ -202,7 +207,7 @@ export function OwedSheet({ kind, count: count0, media: media0 = 0, exportBackup
   }
   const anyway = async () => {
     setBusy(true)
-    const r = await attempt(kind, { force: true })
+    const r = await attempt(kind, { ...opts, force: true })
     setBusy(false)
     if (!r) return
     if (r.owed && !r.stashed) { toast(t('Couldn’t keep a copy of the changes on this device. Nothing was removed.')); return }

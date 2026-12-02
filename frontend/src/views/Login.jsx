@@ -12,6 +12,8 @@ import { askAddDeviceData } from '../sheets.jsx'
 import { passwordOn, PasswordRegisterForm, openPasswordSignIn } from '../components/PasswordAuth.jsx'
 import { openDeviceLinkRedeem } from '../components/Passkeys.jsx'
 import { openLostAccess } from '../components/LostAccess.jsx'
+import { RememberedAccounts } from '../components/AccountSwitch.jsx'
+import RememberChoice from '../components/RememberChoice.jsx'
 import { oidcOn, oidcOnly, oidcLabel, startWebSignIn, oidcArrival, clearOidcArrival, oidcErrorText } from '../lib/oidc.js'
 
 function RegisterSheet({ close }) {
@@ -81,6 +83,8 @@ export default function Login() {
   const [ssoBack] = useState(() => oidcArrival()?.error || null)
   const [leaving, setLeaving] = useState(false)
   const [adminWay, setAdminWay] = useState(false)
+  // "Remember on this device" (ACCOUNT_SWITCH): one choice for the passkey button and the password sheet.
+  const [remember, setRemember] = useState({ remember: false, locked: false })
   useEffect(() => { if (ssoBack) clearOidcArrival() }, [ssoBack])
   // Back from the provider with the browser's back button: the page comes out of the cache as it
   // was left, so the button wakes up again.
@@ -94,7 +98,7 @@ export default function Login() {
   </>
   const ssoNote = ssoBack && ssoBack !== 'cancelled' && <div className="card small" role="alert" style={{ textAlign: 'start', marginBottom: 14, color: 'var(--red)' }}>{oidcErrorText(ssoBack, label)}</div>
   const signIn = async () => {
-    try { const u = await passkeyLogin(); setUser(u, { adopt: true }); await adoptProfile(askAddDeviceData); useUI.getState().toast(t('Welcome back, {0}', u.name)) }
+    try { const u = await passkeyLogin({ remember }); setUser(u, { adopt: true }); await adoptProfile(askAddDeviceData); useUI.getState().toast(t('Welcome back, {0}', u.name)) }
     catch (e) { if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') useUI.getState().toast(passkeyError(e, t('Sign-in failed'))) }
   }
   const head = <>
@@ -138,11 +142,14 @@ export default function Login() {
       {head}
       <div className="muted" style={{ marginBottom: 34 }}>{t('Your workouts. Your weights. Your profile.')}</div>
       {ssoNote}
+      {/* The accounts this browser remembers (ACCOUNT_SWITCH): one tap, before the usual ways in. */}
+      <RememberedAccounts />
       {ssoButton}
       {webauthnOK() ? <>
+        <RememberChoice value={remember} onChange={setRemember} />
         <Button variant={sso ? undefined : 'primary'} icon="fingerprint" onClick={signIn}>{t('Sign in with passkey')}</Button>
         <div style={{ height: 10 }} />
-        {pwOn && <><Button icon="key" onClick={() => openPasswordSignIn()}>{t('Sign in with password')}</Button><div style={{ height: 10 }} /></>}
+        {pwOn && <><Button icon="key" onClick={() => openPasswordSignIn(undefined, { remember })}>{t('Sign in with password')}</Button><div style={{ height: 10 }} /></>}
         <Button icon="plusCircle" onClick={register}>{t('Create new profile')}</Button>
         {/* Already signed in on another device: a code from there gives this one a passkey of
             its own (#95), instead of a new, empty profile. */}
@@ -156,7 +163,7 @@ export default function Login() {
         {/* Plain http on a LAN address, or a browser without passkey support: the password is
             the way in, and the only way to create a profile from here. */}
         <div className="card small muted" style={{ textAlign: 'start', marginBottom: 14 }}>{t("This browser doesn't support passkeys. Sign in with your name and password instead.")}</div>
-        <Button variant="primary" icon="key" onClick={() => openPasswordSignIn()}>{t('Sign in with password')}</Button>
+        <Button variant="primary" icon="key" onClick={() => openPasswordSignIn(undefined, { remember })}>{t('Sign in with password')}</Button>
         <div style={{ height: 10 }} />
         <Button icon="plusCircle" onClick={register}>{t('Create new profile')}</Button>
         <Button variant="ghost" className="dim" onClick={openLostAccess}>{t('Lost access?')}</Button>

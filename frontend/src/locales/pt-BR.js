@@ -4,6 +4,33 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  // --- quick account switching (ACCOUNT_SWITCH) ---
+  "Add another account": "Adicionar outra conta",
+  "Add another account to this device": "Adicione outra conta a este dispositivo",
+  "Add another account?": "Adicionar outra conta?",
+  "Anyone using this browser can then switch to your profile without signing in.": "Quem usar este navegador poderá mudar para o seu perfil sem entrar.",
+  "Ask me to sign in when switching to me": "Pedir para entrar ao mudar para mim",
+  "Asks for a sign-in": "Pede para entrar",
+  "Couldn’t remove it. Try again.": "Não foi possível remover. Tente de novo.",
+  "Couldn’t switch accounts.": "Não foi possível trocar de conta.",
+  "Or sign in another way": "Ou entre de outro jeito",
+  "Remember on this device": "Lembrar neste dispositivo",
+  "Remove from this device": "Remover deste dispositivo",
+  "Sign in to switch": "Entre para trocar",
+  "Switch account": "Trocar de conta",
+  "Switch anyway": "Trocar mesmo assim",
+  "Switched to {0}": "Você mudou para {0}",
+  "Switching accounts works only on your home network.": "Trocar de conta só funciona na sua rede de casa.",
+  "That account is no longer remembered on this device. Sign in to it instead.": "Essa conta não está mais lembrada neste dispositivo. Entre nela.",
+  "That passkey belongs to another account.": "Essa chave de acesso é de outra conta.",
+  "The profile itself stays as it is. Only this browser forgets it.": "O perfil continua como está. Só este navegador esquece dele.",
+  "This account asks for a passkey, and this browser has none.": "Esta conta pede uma chave de acesso, e este navegador não tem nenhuma.",
+  "This profile is not remembered on this device. Sign in with “Remember on this device” ticked to switch back to it later.": "Este perfil não está lembrado neste dispositivo. Entre com “Lembrar neste dispositivo” marcado para voltar a ele depois.",
+  "Use a passkey": "Usar uma chave de acesso",
+  "Use a password": "Usar uma senha",
+  "You are signed out here first. This profile is not remembered on this device, so switching back to it means signing in.": "Primeiro você sai daqui. Este perfil não está lembrado neste dispositivo, então voltar a ele exige entrar.",
+  "You are signed out here first. {0} stays on this device, so you can switch back to it.": "Primeiro você sai daqui. {0} fica neste dispositivo, então você pode voltar para ela.",
+  "{0} removed from this device": "{0} removido deste dispositivo",
   // --- Settings first screen in groups (#1105); "Watches" (Relógios) is inherited ---
   "Set once": "Configurar uma vez",
   "Connections": "Conexões",

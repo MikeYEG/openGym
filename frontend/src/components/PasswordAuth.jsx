@@ -15,6 +15,7 @@ import { dateLocale } from '../lib/i18n-core.js'
 import { api, webauthnOK, passkeyAssertion, passwordLogin, passwordRegister, passwordResetRedeem } from '../lib/api.js'
 import { askAddDeviceData } from '../sheets.jsx'
 import { Row, Button } from './ui.jsx'
+import RememberChoice from './RememberChoice.jsx'
 import { MOBILE } from '../lib/mobile.js'
 import { oidcOn, oidcLabel, startWebSignIn } from '../lib/oidc.js'
 
@@ -87,10 +88,13 @@ const codeStyle = { letterSpacing: '.14em', fontWeight: 600, textAlign: 'center'
 
 /* Sign in with name (or the profile's sign-in e-mail) and password, or — one tap away — redeem a reset code from the admin, which
    sets a new password and signs in. `onPasskey`, when given, offers the passkey instead. The
-   inputs carry the autocomplete names password managers look for, inside a real form. */
-export function PasswordSignInSheet({ close, onPasskey }) {
+   inputs carry the autocomplete names password managers look for, inside a real form. `name`
+   fills the name in (a remembered account, AccountSwitch.jsx); `remember` is the starting
+   "Remember on this device" choice ({ remember, locked }, lib/api.js rememberBody). */
+export function PasswordSignInSheet({ close, onPasskey, name: name0 = '', remember: remember0 }) {
   const [mode, setMode] = useState('signin')   // 'signin' | 'reset'
-  const [name, setName] = useState('')
+  const [name, setName] = useState(name0)
+  const [remember, setRemember] = useState(() => remember0 || { remember: false, locked: false })
   const [pw, setPw] = useState('')
   const [code, setCode] = useState('')
   const [next, setNext] = useState('')
@@ -98,7 +102,8 @@ export function PasswordSignInSheet({ close, onPasskey }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
   const nameRef = useRef(null)
-  useEffect(() => { setTimeout(() => nameRef.current?.focus(), 250) }, [])
+  const pwRef = useRef(null)
+  useEffect(() => { setTimeout(() => (name0 ? pwRef : nameRef).current?.focus(), 250) }, [])
   const reset = mode === 'reset'
   const submit = async ev => {
     ev.preventDefault()
@@ -113,7 +118,7 @@ export function PasswordSignInSheet({ close, onPasskey }) {
       : null
     if (bad) { setErr(bad); return }
     setBusy(true); setErr(null)
-    try { await signedIn(reset ? await passwordResetRedeem(n, code.trim(), next) : await passwordLogin(n, pw), close) }
+    try { await signedIn(reset ? await passwordResetRedeem(n, code.trim(), next) : await passwordLogin(n, pw, remember), close) }
     catch (e) { setErr(passwordError(e)) }
     finally { setBusy(false) }
   }
@@ -138,8 +143,9 @@ export function PasswordSignInSheet({ close, onPasskey }) {
         <input className="input" type="password" name="new-password-again" autoComplete="new-password" placeholder={t('Repeat the password')}
           value={again} onChange={e => setAgain(e.target.value)} />
         <div className="dim small" style={{ marginTop: 6 }}>{t('At least {0} characters. A few unrelated words make a good one.', MIN_PASSWORD)}</div>
-      </> : <input className="input" type="password" name="password" autoComplete="current-password" placeholder={t('Password')}
+      </> : <input ref={pwRef} className="input" type="password" name="password" autoComplete="current-password" placeholder={t('Password')}
         value={pw} onChange={e => setPw(e.target.value)} />}
+      {!reset && <><div style={{ height: 12 }} /><RememberChoice value={remember} onChange={setRemember} /></>}
       {err && <div className="small" role="alert" style={errStyle}>{err}</div>}
       <div style={{ height: 12 }} />
       <Button type="submit" variant="primary" disabled={busy}>{reset ? t('Set password & sign in') : t('Sign in')}</Button>
@@ -153,7 +159,7 @@ export function PasswordSignInSheet({ close, onPasskey }) {
     </>}
   </>
 }
-export const openPasswordSignIn = onPasskey => ui().openSheet(close => <PasswordSignInSheet close={close} onPasskey={onPasskey} />)
+export const openPasswordSignIn = (onPasskey, opts = {}) => ui().openSheet(close => <PasswordSignInSheet close={close} onPasskey={onPasskey} {...opts} />)
 
 /* The password half of creating a profile. Name and invite code are the caller's state, so
    switching between passkey and password on the sign-up sheet keeps what was typed. */
