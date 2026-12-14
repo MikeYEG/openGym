@@ -261,11 +261,16 @@ export default function Modals() {
     if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable) && !a.closest?.('#modal-root')) a.blur?.()
     const y = window.scrollY || 0
     const b = document.body.style
+    // A desktop browser with a classic scrollbar loses it once the body is pinned, and the page
+    // re-centred under the sheet by half its width. The body keeps that width as padding (it is
+    // border-box), so nothing behind the sheet moves. Overlay scrollbars (phones, macOS) measure 0.
+    const bar = Math.max(0, window.innerWidth - document.documentElement.clientWidth)
     b.position = 'fixed'; b.top = -y + 'px'; b.left = '0'; b.right = '0'; b.width = '100%'
+    if (bar) b.paddingRight = bar + 'px'
     return () => {
       // A workout layout change can move the anchor while this sheet is open.
       const restoreY = -(parseFloat(b.top) || 0)
-      b.position = b.top = b.left = b.right = b.width = ''
+      b.position = b.top = b.left = b.right = b.width = b.paddingRight = ''
       // Tell anything that scrolls for its own reasons how long this will go on (afterScrollRestore),
       // but only when a sheet really did close. React StrictMode runs this cleanup immediately after
       // the effect when Modals mounts with a sheet already up, and arming the window there would make
