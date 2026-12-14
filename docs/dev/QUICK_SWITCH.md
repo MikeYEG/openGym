@@ -61,8 +61,12 @@ built on the session system that exists today and adds no new kind of credential
   form's choice is what is stored, locked or not, each time the account signs in remembered.
 - Screens: the remembered accounts on the sign-in screen (one button each, a lock on locked ones,
   "Remove from this device"), and "Switch account" in Settings → Account, a menu sheet with the
-  other accounts, "Add another account" and "Remove from this device". Not built: the header
-  avatar entry point and the idle return to the account picker.
+  other accounts, "Add another account" and "Remove from this device". The same sheet opens from
+  a switch button beside the gear in the Home header (`SwitchAccountButton`), shown only while
+  signed in on a server that offers switching; it reads the list on each tap. The backup exports
+  the "not on your server yet" sheet offers moved to `components/backup-export.js`, so a switch
+  from Home offers them as Settings does. Not built: an avatar in place of the switch icon, and
+  the idle return to the account picker.
 
 ## What exists today
 

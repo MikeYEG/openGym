@@ -13,6 +13,8 @@ import { askAddDeviceData, menuSheet, confirmSheet } from '../sheets.jsx'
 import { leaveServer } from './ServerSync.jsx'
 import { passwordOn, openPasswordSignIn } from './PasswordAuth.jsx'
 import { Button, Row } from './ui.jsx'
+import Icon from './Icon.jsx'
+import { exportBackup, exportBackupZip } from './backup-export.js'
 
 const toast = m => useUI.getState().toast(m)
 // A passkey prompt the person closed is their answer, not an error.
@@ -168,6 +170,30 @@ function addAnother(me, leave) {
     confirmText: t('Continue'),
     onConfirm: () => signOutKeeping(leave),
   })
+}
+
+// What a switch or sign-out from outside Settings needs: the backup exports the "not on your
+// server yet" sheet offers, and a word when that sheet kept changes on this device.
+const homeLeave = () => ({
+  exportBackup, exportBackupZip,
+  done: r => { if (r.stashed) toast(t('The changes your server has not seen are kept on this device, and added back when it connects as this account again.')) },
+})
+
+/* The header button on Home: the same account sheet as Settings, one tap from the first screen.
+   The list is read on the tap, so it is never one switch behind. */
+export function SwitchAccountButton() {
+  const on = useStore(s => switchOn(s.config) && !!s.user)
+  const [busy, setBusy] = useState(false)
+  if (!on) return null
+  const open = async () => {
+    if (busy) return
+    setBusy(true)
+    try { openAccounts(await rememberedAccounts(), homeLeave()) }
+    finally { setBusy(false) }
+  }
+  return <button className="iconbtn" data-tour="switch-account" onClick={open} aria-label={t('Switch account')} title={t('Switch account')}>
+    <Icon name="swap" />
+  </button>
 }
 
 /* The row in Settings → Account, for a browser signed in on a server that offers switching. */
