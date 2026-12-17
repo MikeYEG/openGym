@@ -9,9 +9,9 @@ import { todayISO } from '../lib/format.ts'
 import { MOBILE, shareExport, shareExportBlob } from '../lib/mobile.js'
 import { fetchToStore } from '../lib/media-sync.js'
 
-const toast = m => useUI.getState().toast(m)
+const toast = (m: string): void => useUI.getState().toast(m)
 
-export async function exportBackup() {
+export async function exportBackup(): Promise<void> {
   const json = JSON.stringify(useStore.getState().S, null, 2)
   const name = 'opengym-backup-' + todayISO() + '.json'
   // WKWebView can't download blob URLs — the native build hands the file to the share sheet.
@@ -27,7 +27,7 @@ export async function exportBackup() {
 // "Export with photos & videos": the same JSON plus every file the state refers to, in a zip
 // (lib/backup-media.js). Signed in, a file this device never downloaded is fetched for it; one
 // nobody has is left out and counted.
-export async function exportBackupZip() {
+export async function exportBackupZip(): Promise<void> {
   const { exportBackupZip: build } = await import('../lib/backup-media.js')
   const st = useStore.getState()
   const signedIn = !!(st.user && st.config?.media)

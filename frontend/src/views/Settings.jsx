@@ -85,7 +85,7 @@ import AppIconRow from '../components/AppIconRow.jsx'
 import { AnimationQualityRow } from '../components/Animations.jsx'
 import { ServerSyncSection, KeptChangesRows, leaveServer, connectServer, passkeySignIn } from '../components/ServerSync.jsx'
 import { SwitchAccountRow } from '../components/AccountSwitch.jsx'
-import { exportBackup, exportBackupZip } from '../components/backup-export.js'
+import { exportBackup, exportBackupZip } from '../components/backup-export.ts'
 import { passwordOn, PasswordRow, openPasswordSignIn, openPasswordRegister } from '../components/PasswordAuth.jsx'
 import { usePasskeys, PasskeysRow, DeviceLinkRow, openDeviceLinkRedeem, PairSheet } from '../components/Passkeys.jsx'
 import { OidcRow } from '../components/OidcAccount.jsx'
@@ -377,7 +377,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     }
   }
 
-  // The two exports (components/backup-export.js), shared with the sheet a sign-out or a switch asks.
+  // The two exports (components/backup-export.ts), shared with the sheet a sign-out or a switch asks.
   const doExport = exportBackup
   const doExportZip = exportBackupZip
   // Import takes the JSON backup and the zip alike, told apart by their first bytes. A zip's

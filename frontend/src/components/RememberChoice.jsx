@@ -2,7 +2,7 @@
 // own file: the password sheet (PasswordAuth.jsx) shows it, and AccountSwitch.jsx imports that.
 import { useStore } from '../store/useStore.js'
 import { t } from '../lib/i18n.js'
-import { switchOn } from '../lib/account-switch.js'
+import { switchOn } from '../lib/account-switch.ts'
 import { Check } from './ui.jsx'
 
 /* "Remember on this device", under a sign-in. `value` is { remember, locked }, what

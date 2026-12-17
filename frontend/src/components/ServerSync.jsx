@@ -15,7 +15,7 @@ import { DEMO } from '../lib/demo.js'
 import { askAddDeviceData, menuSheet, confirmSheet } from '../sheets.jsx'
 import { ConnectSheet, CfAccessSheet } from '../views/MobileOnboarding.jsx'
 import { passwordOn, openPasswordSignIn } from './PasswordAuth.jsx'
-import { switchError } from '../lib/account-switch.js'
+import { switchError } from '../lib/account-switch.ts'
 import { Section, Row, Button } from './ui.jsx'
 
 const ui = () => useUI.getState()
@@ -156,7 +156,7 @@ export async function passkeySignIn() {
    device has actually left. */
 const LEAVE = {
   // Quick account switching (components/AccountSwitch.jsx): `o.uid` and, for a locked account,
-  // its passkey `o.proof`. A refusal is the server's to word (lib/account-switch.js).
+  // its passkey `o.proof`. A refusal is the server's to word (lib/account-switch.ts).
   switch: { run: (st, o) => st.switchAccount(o.uid, o), anyway: () => t('Switch anyway'), failed: () => t('Couldn’t switch accounts.'), error: e => switchError(e) },
   disconnect: { run: (st, o) => st.disconnectServer(o), anyway: () => t('Disconnect anyway'), failed: () => t('Couldn’t disconnect. You’re still connected.') },
   signout: { run: (st, o) => st.signOut(o), anyway: () => t('Sign out anyway'), failed: () => t('Couldn’t sign out. You’re still signed in.') },

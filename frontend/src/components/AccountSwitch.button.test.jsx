@@ -27,7 +27,7 @@ vi.mock('../lib/api.js', () => ({
 vi.mock('../sheets.jsx', () => ({ askAddDeviceData: vi.fn(), menuSheet: o => mocks.menuSheet(o), confirmSheet: vi.fn() }))
 vi.mock('./ServerSync.jsx', () => ({ leaveServer: vi.fn() }))
 vi.mock('./PasswordAuth.jsx', () => ({ passwordOn: () => false, openPasswordSignIn: vi.fn() }))
-vi.mock('./backup-export.js', () => ({ exportBackup: vi.fn(), exportBackupZip: vi.fn() }))
+vi.mock('./backup-export.ts', () => ({ exportBackup: vi.fn(), exportBackupZip: vi.fn() }))
 
 const { SwitchAccountButton } = await import('./AccountSwitch.jsx')
 

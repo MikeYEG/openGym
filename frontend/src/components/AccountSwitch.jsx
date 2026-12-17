@@ -1,6 +1,6 @@
 // Quick account switching on the web (ACCOUNT_SWITCH, docs/dev/QUICK_SWITCH.md): the choice to
 // be remembered when signing in, the remembered accounts on the sign-in screen, and the account
-// sheet a signed-in browser switches from. The list and the server calls are lib/account-switch.js;
+// sheet a signed-in browser switches from. The list and the server calls are lib/account-switch.ts;
 // moving from one signed-in account to another is useStore's switchAccount, through the same
 // "not everything is on your server yet" question a sign-out asks (ServerSync.jsx leaveServer).
 import { useEffect, useState } from 'react'
@@ -8,13 +8,13 @@ import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
 import { webauthnOK, passkeyAssertion, passkeyLogin } from '../lib/api.js'
-import { switchOn, rememberedAccounts, othersOf, forgetAccount, switchSignedOut, switchError } from '../lib/account-switch.js'
+import { switchOn, rememberedAccounts, othersOf, forgetAccount, switchSignedOut, switchError } from '../lib/account-switch.ts'
 import { askAddDeviceData, menuSheet, confirmSheet } from '../sheets.jsx'
 import { leaveServer } from './ServerSync.jsx'
 import { passwordOn, openPasswordSignIn } from './PasswordAuth.jsx'
 import { Button, Row } from './ui.jsx'
 import Icon from './Icon.jsx'
-import { exportBackup, exportBackupZip } from './backup-export.js'
+import { exportBackup, exportBackupZip } from './backup-export.ts'
 
 const toast = m => useUI.getState().toast(m)
 // A passkey prompt the person closed is their answer, not an error.

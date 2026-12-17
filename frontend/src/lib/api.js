@@ -489,13 +489,13 @@ export async function passkeyRegister(name, code) {
 // the account routes take it as proof that the owner is here (#118, #95). `signal` calls the
 // prompt off — a sheet that asked for it and was closed meanwhile (components/PasswordAuth.jsx,
 // ProveOwner) — which then rejects with an AbortError. `account` asks for that one account's
-// passkeys only: a locked account in this browser's remembered list (ACCOUNT_SWITCH, lib/account-switch.js).
+// passkeys only: a locked account in this browser's remembered list (ACCOUNT_SWITCH, lib/account-switch.ts).
 export async function passkeyAssertion({ signal, account } = {}) {
   const { cid, options } = await api('/api/login/options', { method: 'POST', body: JSON.stringify(account ? { account } : {}) })
   const cred = await navigator.credentials.get({ publicKey: toRequestOptions(options), ...(signal ? { signal } : {}) })
   return { cid, credential: credToJSON(cred) }
 }
-// `remember` ({ remember, locked }, see lib/account-switch.js) keeps the account in this
+// `remember` ({ remember, locked }, see lib/account-switch.ts) keeps the account in this
 // browser's list of remembered accounts; a server without ACCOUNT_SWITCH ignores it.
 export async function passkeyLogin({ account, remember } = {}) {
   const res = await api('/api/login/verify', { method: 'POST', body: JSON.stringify({ ...(await passkeyAssertion({ account })), ...rememberBody(remember) }) })

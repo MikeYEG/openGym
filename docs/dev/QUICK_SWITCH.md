@@ -2,7 +2,7 @@
 
 Status: built. Server: `api/account-switch.js`, the `/api/session/*` routes in `api/server.js`,
 tests in `api/test/account-switch.test.js` and `api/test/server-account-switch.test.js`. Web app:
-`frontend/src/lib/account-switch.js`, `components/AccountSwitch.jsx`,
+`frontend/src/lib/account-switch.ts`, `components/AccountSwitch.jsx`,
 `components/RememberChoice.jsx` and `switchAccount` in `store/useStore.js`, tests beside each.
 Scope: the web app only; the phone apps and their paired bearer token are unchanged.
 
@@ -66,7 +66,7 @@ built on the session system that exists today and adds no new kind of credential
   other accounts, "Add another account" and "Remove from this device". The same sheet opens from
   a switch button beside the gear in the Home header (`SwitchAccountButton`), shown only while
   signed in on a server that offers switching; it reads the list on each tap. The backup exports
-  the "not on your server yet" sheet offers moved to `components/backup-export.js`, so a switch
+  the "not on your server yet" sheet offers moved to `components/backup-export.ts`, so a switch
   from Home offers them as Settings does. Not built: an avatar in place of the switch icon, and
   the idle return to the account picker.
 

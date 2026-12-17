@@ -82,6 +82,8 @@ export function sanitizeCustomMedia(state) {
  * The zip for "Export with photos & videos": { blob, included, missing }. Each file comes from the
  * local store, or — signed in — is fetched into it first (`fetchOne`, lib/media-sync.js
  * fetchToStore). `missing` counts those that could not be had; the export goes ahead without them.
+ * @param {import('../types/model.ts').State} S
+ * @param {{ media?: typeof mediaStore, fetchOne?: ((hash: string, file: object) => Promise<unknown>)|null, now?: Date }} [opts]
  */
 export async function exportBackupZip(S, { media = mediaStore, fetchOne = null, now } = {}) {
   const entries = [{ name: BACKUP_JSON, blob: new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }) }]

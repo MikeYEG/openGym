@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('./api.js', async orig => ({ ...(await orig()), api: vi.fn() }))
 
 import { api, rememberBody } from './api.js'
-import { switchOn, orderAccounts, othersOf, rememberedAccounts, switchError } from './account-switch.js'
+import { switchOn, orderAccounts, othersOf, rememberedAccounts, switchError } from './account-switch.ts'
 
 describe('switchOn', () => {
   it('is on for on and lan only', () => {
