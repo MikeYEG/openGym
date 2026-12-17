@@ -29,9 +29,11 @@ Scope: the web app only; the phone apps and their paired bearer token are unchan
 - The audit event is `auth.switch` (beside `auth.login.ok`), with the account switched from.
 - `GET /api/session/accounts` returns names, not avatars: avatars live in the synced profile, not
   in `db.json`. The app can show them from its own copy.
-- The push subscription is handled the way a sign-out and a sign-in handle it today: nothing is
-  unsubscribed, and the boot effect in `App.jsx` (`syncPushSubscription`, run when the user id
-  changes) registers the browser's subscription again under the account switched to.
+- A switch keeps this browser's push subscription: the boot effect in `App.jsx`
+  (`syncPushSubscription`, run when the user id changes) registers it again under the account
+  switched to. A sign-out drops it, like every sign-out (`dropPush`), and that includes "Add
+  another account" and a locked account opened with its password, which both sign out first:
+  notifications are then turned on again in Settings.
 - OIDC_ONLY refuses a switch for non-admins, as it refuses their passkey and password sign-ins.
 
 One browser remembers several accounts on the same server, and moving between them is one tap,

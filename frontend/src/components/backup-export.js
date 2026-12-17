@@ -5,7 +5,7 @@
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t, tn } from '../lib/i18n.js'
-import { todayISO } from '../lib/format.js'
+import { todayISO } from '../lib/format.ts'
 import { MOBILE, shareExport, shareExportBlob } from '../lib/mobile.js'
 import { fetchToStore } from '../lib/media-sync.js'
 
